@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1238">
+<title>Кнопка викторины</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: one phone screen — status line on top, one huge round button, player name underneath */
+  --ink:#0a0f2e;
+  --text:#eef1ff;
+  --muted:#9aa6dc;
+  --gold:#f5c84c;
+  --good:#34d399;
+  --bad:#ff5b6b;
+  --line:rgba(160,180,255,.18);
+  --gold-grad:linear-gradient(180deg,#fff4c8 0%,#ffd75e 45%,#e39d1f 100%);
+  --font-display:"Oswald","Arial Narrow",Arial,sans-serif;
+  --font-body:"Golos Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 90% at 50% -10%,#1a2a8a 0%,#0b1238 50%,#060a20 100%);color:var(--text);font-family:var(--font-body);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:16px;padding:20px 18px 26px;text-align:center}
+.top{display:flex;flex-direction:column;gap:6px;align-items:center;min-height:64px}
+.title{font-family:var(--font-display);font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:20px;background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.status{font-size:18px;font-weight:600;color:var(--muted);min-height:1.4em;text-wrap:balance}
+.count{font-family:var(--font-display);font-size:44px;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1}
+.stage{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:0}
+.big{width:min(78vw,52vh,380px);aspect-ratio:1;border-radius:50%;border:0;font-family:var(--font-display);font-weight:700;font-size:clamp(28px,9vw,56px);text-transform:uppercase;letter-spacing:.04em;color:#fff;cursor:pointer;
+  background:radial-gradient(circle at 35% 30%,#4a5596,#232b5e 70%);box-shadow:inset 0 -10px 24px rgba(0,0,0,.35),0 14px 40px rgba(0,0,0,.45);transition:transform .12s,background .3s,box-shadow .3s;opacity:.55}
+.big:disabled{cursor:default}
+body.armed .big{opacity:1;background:radial-gradient(circle at 35% 30%,#5ff0b3,#12a96b 70%);box-shadow:inset 0 -12px 26px rgba(0,0,0,.25),0 0 0 12px rgba(52,211,153,.18),0 0 70px rgba(52,211,153,.55);animation:breathe 1s ease-in-out infinite}
+body.armed .big:active{transform:scale(.94)}
+body.you .big,body.right .big{opacity:1;background:var(--gold-grad);color:#1d1700;box-shadow:0 0 0 14px rgba(245,200,76,.2),0 0 80px rgba(245,200,76,.6);animation:pop .5s var(--spring)}
+body.right .big{background:radial-gradient(circle at 35% 30%,#5ff0b3,#12a96b 70%);color:#fff}
+body.out .big{background:radial-gradient(circle at 35% 30%,#a84b57,#5b1d27 70%)}
+body.sent .big{opacity:1;transform:scale(.96)}
+@keyframes breathe{50%{box-shadow:inset 0 -12px 26px rgba(0,0,0,.25),0 0 0 22px rgba(52,211,153,.08),0 0 90px rgba(52,211,153,.7)}}
+@keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
+.me{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px}
+.me .sw{width:14px;height:14px;border-radius:50%;background:var(--pc,#888)}
+.me .sc{font-family:var(--font-display);color:var(--gold);font-size:22px}
+.mini{font:inherit;font-size:13px;color:var(--muted);background:none;border:0;text-decoration:underline;cursor:pointer;padding:6px}
+/* вход */
+.join{width:min(420px,100%);display:flex;flex-direction:column;gap:12px;text-align:left}
+.join h1{font-family:var(--font-display);text-transform:uppercase;font-size:26px;margin:0 0 4px;text-align:center}
+.join p{margin:0;color:var(--muted);font-size:15px;text-align:center}
+.pick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.pick button{font:inherit;font-weight:600;font-size:16px;padding:10px 14px;border-radius:12px;border:2px solid var(--pc);background:rgba(255,255,255,.04);color:var(--text);cursor:pointer}
+label{font-size:14px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+input{font:inherit;font-size:18px;color:var(--text);background:rgba(6,10,36,.7);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(245,200,76,.2)}
+.go{font:inherit;font-weight:700;font-size:18px;padding:14px;border-radius:12px;border:0;background:var(--gold-grad);color:#1d1700;cursor:pointer}
+.go:disabled{opacity:.5}
+.err{color:#ffc2c9;font-size:14px;text-align:center;min-height:1.2em}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body class="idle">
+<div class="wrap" id="joinView">
+  <div class="top"><div class="title" id="gTitle">Викторина</div><div class="status" id="joinStatus">Подключаюсь…</div></div>
+  <form class="join" id="joinForm">
+    <h1>Вход в игру</h1>
+    <label for="roomIn" id="roomLbl" hidden>Код комнаты
+      <input id="roomIn" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="1234"></label>
+    <p id="pickHint" hidden>Выберите себя или свою команду</p>
+    <div class="pick" id="pick"></div>
+    <label for="nameIn">Или впишите имя
+      <input id="nameIn" maxlength="30" autocomplete="nickname" placeholder="Например, Аня"></label>
+    <button class="go" id="goBtn" type="submit">Играть</button>
+    <div class="err" id="err"></div>
+  </form>
+  <div></div>
+</div>
+
+<div class="wrap" id="playView" hidden>
+  <div class="top"><div class="title" id="pTitle">Викторина</div><div class="status" id="status">Ждём вопрос</div><div class="count" id="count" hidden></div></div>
+  <div class="stage"><button type="button" class="big" id="big" disabled>Ждём</button></div>
+  <div><div class="me" id="me"><span class="sw"></span><span id="meName"></span><span class="sc" id="meScore"></span></div>
+    <button type="button" class="mini" id="switch">Сменить игрока</button></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const q = new URLSearchParams(location.search);
+const PEER_OPTS = q.get('peerhost') ? {host: q.get('peerhost'), port: Number(q.get('peerport') || 9000), path: q.get('peerpath') || '/', secure: q.get('peersecure') === '1'} : {};
+const ROOM_PREFIX = 'svoya-quiz-buzz-';
+let room = (q.get('room') || '').replace(/\D/g, '');
+let peer = null, conn = null, joined = null, st = {phase: 'idle'}, countTimer = null, retry = null, sentAt = 0;
+const store = {get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+
+function show(id) { $('#joinView').hidden = id !== 'join'; $('#playView').hidden = id !== 'play'; }
+function setJoinStatus(t) { $('#joinStatus').textContent = t; }
+
+function loadPeer() {
+  return new Promise((res, rej) => {
+    if (window.Peer) return res();
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    s.onload = res; s.onerror = rej; document.head.appendChild(s);
+  });
+}
+async function connect() {
+  clearTimeout(retry);
+  if (!room) { setJoinStatus('Введите код комнаты'); $('#roomLbl').hidden = false; return; }
+  try { await loadPeer(); } catch (e) { setJoinStatus('Нет интернета. Пробую снова…'); retry = setTimeout(connect, 3000); return; }
+  if (!peer || peer.destroyed) {
+    peer = new window.Peer(undefined, PEER_OPTS);
+    peer.on('open', openConn);
+    peer.on('error', err => {
+      if (err && err.type === 'peer-unavailable') setJoinStatus('Комната не найдена. Проверьте код или подождите, пока ведущий откроет игру');
+      else setJoinStatus('Связь прервалась. Переподключаюсь…');
+      scheduleRetry();
+    });
+    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+  } else if (peer.open) openConn();
+}
+function scheduleRetry() { clearTimeout(retry); retry = setTimeout(() => { if (!conn || !conn.open) { if (peer && peer.open) openConn(); else { try { peer && peer.destroy(); } catch (e) {} peer = null; connect(); } } }, 2500); }
+function openConn() {
+  if (conn && conn.open) return;
+  setJoinStatus('Подключаюсь к комнате ' + room + '…');
+  conn = peer.connect(ROOM_PREFIX + room, {reliable: true});
+  conn.on('open', () => {
+    setJoinStatus('Подключено');
+    const saved = store.get('quiz-buzz-' + room);
+    if (saved) { try { const s = JSON.parse(saved); conn.send({type: 'join', pid: s.pid, name: s.name}); } catch (e) {} }
+    else conn.send({type: 'hello'});
+  });
+  conn.on('data', onMsg);
+  conn.on('close', () => { setStatus('Связь потеряна. Переподключаюсь…'); setJoinStatus('Связь потеряна. Переподключаюсь…'); conn = null; scheduleRetry(); });
+  conn.on('error', () => scheduleRetry());
+  setTimeout(() => { if (conn && !conn.open) scheduleRetry(); }, 6000);
+}
+
+function onMsg(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.type === 'ping') { conn.send({type: 'pong', t0: m.t0, tp: performance.now()}); return; }
+  if (m.type === 'welcome') {
+    $('#gTitle').textContent = $('#pTitle').textContent = m.title || 'Викторина';
+    const pick = $('#pick');
+    pick.innerHTML = '';
+    (m.players || []).forEach(p => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = p.name || 'Без имени'; b.style.setProperty('--pc', p.color);
+      b.addEventListener('click', () => doJoin({pid: p.id}));
+      pick.appendChild(b);
+    });
+    $('#pickHint').hidden = !(m.players || []).length;
+    if (!joined) show('join');
+    return;
+  }
+  if (m.type === 'joined') {
+    joined = {pid: m.pid, name: m.name};
+    store.set('quiz-buzz-' + room, JSON.stringify(joined));
+    $('#meName').textContent = m.name;
+    $('#me').style.setProperty('--pc', m.color);
+    show('play'); keepAwake();
+    return;
+  }
+  if (m.type === 'state') applyState(m);
+}
+function doJoin(data) {
+  if (!conn || !conn.open) { $('#err').textContent = 'Нет связи с комнатой, подождите секунду'; return; }
+  $('#err').textContent = '';
+  conn.send({type: 'join', ...data});
+}
+
+function setStatus(t) { $('#status').textContent = t; }
+function applyState(m) {
+  if (m.phase === 'join') { joined = null; store.set('quiz-buzz-' + room, ''); show('join'); conn.send({type: 'hello'}); return; }
+  const prev = st.phase;
+  st = m;
+  if (m.name) $('#meName').textContent = m.name;
+  if (m.color) $('#me').style.setProperty('--pc', m.color);
+  $('#meScore').textContent = Number.isFinite(m.score) ? m.score.toLocaleString('ru-RU') : '';
+  document.body.className = m.phase;
+  const big = $('#big');
+  big.disabled = m.phase !== 'armed';
+  clearInterval(countTimer); $('#count').hidden = true;
+  const texts = {
+    idle: ['Ждём вопрос', 'Ждём'],
+    wait: ['Особый вопрос: кнопки откроются чуть позже', 'Ждём'],
+    count: ['Кнопка откроется через', 'Ждём'],
+    armed: ['Знаете ответ? Жмите!', 'Жми!'],
+    you: ['Вы отвечаете!', 'Вы!'],
+    right: ['Верно!', '✓'],
+    other: [`Отвечает ${m.who || 'другой игрок'}`, 'Ждём'],
+    out: ['Вы уже отвечали на этот вопрос', '✗']
+  };
+  const [status, label] = texts[m.phase] || texts.idle;
+  setStatus(status); big.textContent = label;
+  if (m.phase === 'count') {
+    const end = Date.now() + (m.armIn || 0);
+    const tick = () => { const s = Math.ceil(Math.max(0, end - Date.now()) / 1000); $('#count').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    tick(); $('#count').hidden = false; countTimer = setInterval(tick, 250);
+  }
+  if (m.phase === 'armed' && prev !== 'armed') buzzVibe([40]);
+  if (m.phase === 'you' && prev !== 'you') buzzVibe([120, 60, 120]);
+}
+function buzzVibe(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+function press(e) {
+  if (e) e.preventDefault();
+  if (st.phase !== 'armed' || !conn || !conn.open) return;
+  const t = performance.now();
+  if (t - sentAt < 400) return;
+  sentAt = t;
+  conn.send({type: 'buzz', t});
+  st = {...st, phase: 'sent'};
+  document.body.className = 'sent';
+  $('#big').disabled = true; $('#big').textContent = '…';
+  setStatus('Нажатие отправлено');
+  buzzVibe([30]);
+}
+// pointerdown срабатывает раньше click, поэтому нажатие засчитывается сразу
+$('#big').addEventListener('pointerdown', press);
+$('#big').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') press(e); });
+
+$('#joinForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const r = $('#roomIn').value.replace(/\D/g, '');
+  if (!room && r) { room = r; connect(); return; }
+  const name = $('#nameIn').value.trim();
+  if (!name) { $('#err').textContent = 'Выберите себя из списка или впишите имя'; return; }
+  doJoin({name});
+});
+$('#switch').addEventListener('click', () => { joined = null; store.set('quiz-buzz-' + room, ''); show('join'); if (conn && conn.open) conn.send({type: 'hello'}); });
+
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (joined) keepAwake(); if (!conn || !conn.open) connect(); } });
+
+if (!room) $('#roomLbl').hidden = false;
+connect();
+})();
+</script>
+</body>
+</html>

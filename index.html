@@ -1,0 +1,2333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Викторина на проектор</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: one-screen game show — top bar, board of theme rows × value cells, scoreboard rail at the bottom; the editor swaps in for setup */
+  --ink:#0a0f2e;
+  --panel:#111a4d;
+  --board:#16247a;
+  --board-hi:#2338ad;
+  --line:#2b3b94;
+  --gold:#f5c84c;
+  --text:#eef1ff;
+  --muted:#9aa6dc;
+  --good:#34d399;
+  --bad:#ff5b6b;
+  --font-display:"Oswald","Arial Narrow",Arial,sans-serif;
+  --font-body:"Golos Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--text);font-family:var(--font-body);font-size:16px;line-height:1.4;overflow:hidden}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+
+/* top bar */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;min-width:0}
+.title{font-family:var(--font-display);font-weight:600;font-size:clamp(18px,1.8vw,30px);letter-spacing:.03em;text-transform:uppercase;overflow-wrap:anywhere}
+.progress{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+.btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:500;line-height:1.2;transition:background .15s,border-color .15s,filter .15s}
+.btn:hover{background:rgba(255,255,255,.06);border-color:var(--muted)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:#1d1700;font-weight:600}
+.btn.good{background:var(--good);border-color:var(--good);color:#032417;font-weight:600}
+.btn.bad{background:var(--bad);border-color:var(--bad);color:#2b0006;font-weight:600}
+.btn.primary:hover,.btn.good:hover,.btn.bad:hover{filter:brightness(1.08)}
+.btn.big{font-size:clamp(15px,1.25vw,22px);padding:.6em 1.15em;border-radius:10px}
+
+.keys-state{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:default}
+.keys-state .dot{width:9px;height:9px;border-radius:50%;background:var(--good);flex:none}
+.keys-state.off{color:#ffd3d8;border-color:var(--bad);cursor:pointer}
+.keys-state.off .dot{background:var(--bad);animation:pulse 1s infinite}
+
+main{min-height:0;padding:14px 16px;overflow:hidden}
+main.scroll{overflow:auto}
+
+/* board */
+.board{height:100%;display:grid;grid-template-columns:minmax(110px,1.7fr) repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:6px}
+.theme-cell{display:flex;align-items:center;padding:6px 14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-family:var(--font-display);font-weight:500;font-size:clamp(13px,1.5vw,30px);line-height:1.1;text-transform:uppercase;letter-spacing:.02em;text-wrap:balance;overflow-wrap:anywhere}
+.cell{display:flex;align-items:center;justify-content:center;padding:0;background:var(--board);border:1px solid var(--line);border-radius:8px;font-family:var(--font-display);font-weight:600;color:var(--gold);font-size:clamp(14px,2.5vw,52px);font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);transition:background .15s,transform .15s}
+.cell.used{background:transparent;color:rgba(154,166,220,.25);box-shadow:none;border-style:dashed}
+.cell.used:hover{background:rgba(255,255,255,.03);transform:none}
+.cell.empty{background:transparent;border:0;box-shadow:none;cursor:default}
+.board.readonly .cell{cursor:default}
+.pcard.readonly{cursor:default}
+.pcard.readonly:hover{border-color:var(--line);border-left-color:var(--pc)}
+.host-badge{font-family:var(--font-display);font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:14px;color:var(--ink);background:var(--gold);padding:5px 12px;border-radius:999px}
+.host-body .qpic{cursor:default}
+.host-body .qtext{font-size:clamp(18px,2.3vw,44px);max-width:min(100%,60ch)}
+.host-answer{border:2px solid var(--gold);border-radius:14px;padding:.35em .9em .45em;font-size:clamp(26px,3.4vw,66px);background:rgba(245,200,76,.08)}
+.board-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:var(--muted)}
+
+/* question */
+.qview{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);grid-auto-rows:auto;gap:14px;background:var(--board);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2vw,32px)}
+.qmeta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.qtheme{font-family:var(--font-display);text-transform:uppercase;letter-spacing:.03em;font-size:clamp(16px,1.6vw,30px);color:var(--muted)}
+.qtheme b{color:var(--gold);font-weight:600;margin-left:.6em;font-variant-numeric:tabular-nums}
+.armed{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-weight:600;font-size:clamp(13px,1.05vw,18px);border:1px solid var(--line);color:var(--muted)}
+.armed .dot{width:10px;height:10px;border-radius:50%;background:currentColor}
+.armed.on{border-color:var(--good);color:var(--good)}
+.armed.on .dot{animation:pulse 1s infinite}
+.qbody{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:clamp(12px,2.5vh,32px);min-height:0;overflow:auto}
+.qtext{font-size:clamp(24px,3.8vw,76px);font-weight:600;line-height:1.2;max-width:min(100%,46ch);white-space:pre-wrap;text-wrap:balance}
+/* вопрос с картинкой, видео, звуком или вариантами: визуальные блоки делят свободную высоту */
+.qbody.vis{overflow:hidden;gap:clamp(10px,2vh,24px)}
+.qbody.vis>.qpic,.qbody.vis>.qmedia,.qbody.vis>.aplayer,.qbody.vis>.opts{flex:1 1 0;min-height:0;width:100%}
+.qpic{display:block;width:100%;height:100%;min-height:0;object-fit:contain;cursor:zoom-in}
+.qbody.vis>.qpic{height:auto}
+.vis .qtext{font-size:clamp(20px,2.6vw,52px);max-width:min(100%,60ch)}
+.qanswer{font-family:var(--font-display);color:var(--gold);font-size:clamp(20px,2.8vw,54px);font-weight:600;line-height:1.15;white-space:pre-wrap;text-wrap:balance}
+.qanswer small{display:block;margin-bottom:.35em;font-family:var(--font-body);font-size:max(12px,.36em);color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:600}
+.hostbar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+/* scoreboard */
+.scores{display:flex;gap:10px;flex-wrap:wrap;padding:10px 16px 14px;border-top:1px solid var(--line);background:var(--panel)}
+.pcard{flex:1 1 150px;min-width:140px;display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--ink);border:1px solid var(--line);border-left:6px solid var(--pc);border-radius:10px;padding:8px 12px;cursor:pointer;transition:background .15s,box-shadow .15s,opacity .15s}
+.pcard:hover{border-color:var(--pc)}
+.ptop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pname{font-weight:600;font-size:clamp(13px,1.15vw,20px);overflow-wrap:anywhere}
+.pscore{font-family:var(--font-display);font-weight:600;font-size:clamp(22px,2.4vw,46px);font-variant-numeric:tabular-nums;line-height:1}
+.pscore.neg{color:var(--bad)}
+.scores .hint{align-self:center}
+
+/* modal */
+.modal-root{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,7,25,.75);z-index:20}
+.modal-root.open{display:flex}
+.modal-root.celebrate{background:rgba(4,7,25,.45)}
+.fireworks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.modal-root.celebrate .modal{position:relative;z-index:1;animation:pop .5s ease-out}
+.celebrate-title{font-size:clamp(28px,3.4vw,56px) !important;color:var(--gold);text-align:center}
+.modal{width:min(660px,100%);max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.modal.wide{width:min(760px,100%)}
+.modal h2{margin:0;font-family:var(--font-display);font-weight:600;font-size:clamp(20px,1.8vw,30px);text-transform:uppercase;letter-spacing:.02em;text-wrap:balance}
+.modal .sub{color:var(--muted);margin:0}
+.mfoot{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.mfoot .spacer{flex:1}
+.award-rows{display:flex;flex-direction:column;gap:8px}
+.arow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 10px 8px 14px;border-radius:10px;background:var(--ink);border:1px solid var(--line);border-left:6px solid var(--pc)}
+.arow .who{flex:1 1 160px;min-width:0;font-weight:600;font-size:18px;overflow-wrap:anywhere}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.09);color:var(--muted);margin-left:8px;vertical-align:middle}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:9px 12px;cursor:pointer;font-weight:600;font-variant-numeric:tabular-nums;min-width:74px;color:var(--muted)}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button:hover{background:rgba(255,255,255,.06);color:var(--text)}
+.seg button.minus[aria-pressed="true"]{background:var(--bad);color:#2b0006}
+.seg button.zero[aria-pressed="true"]{background:rgba(255,255,255,.14);color:var(--text)}
+.seg button.plus[aria-pressed="true"]{background:var(--good);color:#032417}
+.modal.lightbox{width:auto;max-width:100%;padding:0;background:transparent;border:0;box-shadow:none;overflow:visible}
+.modal.lightbox img{display:block;max-width:96vw;max-height:90vh;object-fit:contain;cursor:zoom-out;border-radius:8px}
+.results{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.results li{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:12px;padding:10px 16px;border-radius:10px;background:var(--ink);border:1px solid var(--line);border-left:6px solid var(--pc)}
+.results .rank{font-family:var(--font-display);font-size:24px;color:var(--muted)}
+.results .rname{font-weight:600;font-size:20px;overflow-wrap:anywhere}
+.results .rscore{font-family:var(--font-display);font-size:30px;font-variant-numeric:tabular-nums}
+.results li.lead{background:var(--pc);color:var(--ink)}
+.results li.lead .rank{color:var(--ink)}
+
+/* forms */
+.field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+input[type=text],input[type=number],textarea{font:inherit;font-size:15px;color:var(--text);background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
+input:focus,textarea:focus{border-color:var(--gold);outline:none}
+textarea{resize:vertical;line-height:1.35}
+
+/* editor */
+.editor{display:grid;grid-template-columns:minmax(300px,390px) minmax(0,1fr);gap:16px;align-items:start;max-width:1440px;margin:0 auto}
+.ed-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;font-family:var(--font-display);font-weight:600;font-size:20px;text-transform:uppercase;letter-spacing:.03em}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.hint{color:var(--muted);font-size:14px;margin:0}
+.steps{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+.steps b{color:var(--text);font-weight:600}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}
+.check input{margin-top:2px;width:18px;height:18px;accent-color:var(--gold);flex:none}
+.check small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.prow{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:8px;align-items:center;border-radius:10px;padding:2px}
+.swatch{width:8px;height:38px;border-radius:4px;background:var(--pc)}
+.icon-btn{border:1px solid var(--line);background:transparent;border-radius:8px;width:38px;height:38px;cursor:pointer;color:var(--muted);flex:none}
+.icon-btn:hover{color:var(--bad);border-color:var(--bad)}
+.banner{border:1px dashed var(--gold);border-radius:10px;padding:10px 12px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--gold);font-size:14px}
+.theme-ed{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--ink)}
+.theme-head{display:flex;gap:8px;align-items:center}
+.tnum{font-family:var(--font-display);color:var(--gold);font-size:20px;width:1.4em;text-align:center;flex:none}
+.theme-head input{font-weight:600;font-size:17px}
+.theme-head .btn{white-space:nowrap;flex:none}
+.q-cols,.q-row{display:grid;grid-template-columns:84px minmax(0,1.5fr) minmax(0,1fr) 124px 38px;gap:8px;align-items:start}
+.q-row{padding-bottom:10px;border-bottom:1px solid rgba(160,180,255,.08)}
+.q-row.dragover{outline:2px dashed var(--gold);outline-offset:4px;border-radius:8px}
+.qimg{display:flex;flex-direction:column;gap:3px}
+.thumb{height:56px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel);cursor:pointer}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.imgbtn{height:56px;font-size:13px;padding:4px 6px;white-space:normal;border-style:dashed;color:var(--muted)}
+.imgfor{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.imgfor button{flex:1;border:0;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:600;padding:4px 2px;cursor:pointer}
+.imgfor button + button{border-left:1px solid var(--line)}
+.imgfor button[aria-pressed="true"]{background:var(--gold);color:#1d1700}
+.mini{font:inherit;font-size:12px;color:var(--muted);background:none;border:0;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
+.mini:hover{color:var(--bad)}
+.q-cols{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;padding-top:2px}
+.q-row.used textarea,.q-row.used input{border-style:dashed}
+.themes{display:flex;flex-direction:column;gap:12px}
+.rtabs{display:flex;gap:6px;flex-wrap:wrap}
+.rtab{appearance:none;border:1px solid var(--line);background:transparent;color:var(--muted);padding:8px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px}
+.rtab:hover{color:var(--text);border-color:var(--muted)}
+.rtab.on{background:var(--gold);border-color:var(--gold);color:#1d1700}
+.rtab.add{border-style:dashed}
+.rtab .live{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:1px 7px;border-radius:999px;background:var(--good);color:#032417}
+.round-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.round-head input{flex:1 1 200px;font-weight:600;font-size:17px}
+/* доп. строка вопроса: звук/видео и 4 картинки-варианта */
+.q-extra{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-start;padding-left:92px}
+.xbox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.mtag{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;border:1px solid rgba(245,200,76,.45);color:#ffe49a;font-weight:600;font-size:13px}
+.xbtn{font-size:13px;padding:6px 10px;border-style:dashed;color:var(--muted)}
+.imgfor.inline{display:inline-flex}
+.imgfor.inline button{padding:5px 9px}
+.opt-check{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.opt-check input{width:16px;height:16px;accent-color:var(--gold)}
+.opt-check.on{color:var(--gold)}
+.opt-ed{display:flex;gap:10px;flex-wrap:wrap;width:100%}
+.oslot{display:flex;flex-direction:column;align-items:center;gap:4px;width:74px}
+.oslot .thumb,.oslot .imgbtn{width:74px;height:98px}
+.oslot .lbl-ed{font-family:var(--font-display);font-weight:700;color:var(--gold)}
+.oslot label{font-size:11px;font-weight:600;display:flex;gap:4px;align-items:center;cursor:pointer;color:var(--muted)}
+.oslot.ok .thumb{outline:3px solid var(--good);outline-offset:1px}
+.oslot.ok label{color:var(--good)}
+.oslot input[type=radio]{accent-color:var(--good)}
+
+@media (max-width:980px){
+  .editor{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .q-cols{display:none}
+  .q-row{grid-template-columns:68px minmax(0,1fr) 38px}
+  .q-row .del{grid-column:3;grid-row:1}
+  .q-row .ans{grid-column:2;grid-row:2}
+  .q-row .qimg{grid-column:1;grid-row:2}
+  .q-extra{padding-left:0}
+  .board{grid-template-columns:minmax(80px,1.4fr) repeat(var(--cols),minmax(0,1fr));gap:3px}
+  .theme-cell{padding:4px 6px}
+}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:120px;transform:translate(-50%,16px);background:var(--text);color:var(--ink);padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:30;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+
+/* ================= motion & depth layer ================= */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1);--glass-line:rgba(160,180,255,.15);
+  --cell-bg:linear-gradient(160deg,#2944cc 0%,#19298f 55%,#111c66 100%);
+  --cell-bg-hi:linear-gradient(160deg,#3555e6 0%,#2034a8 55%,#16227a 100%);
+  --gold-grad:linear-gradient(180deg,#fff4c8 0%,#ffd75e 45%,#e39d1f 100%)}
+body{background:radial-gradient(120% 90% at 50% -10%,#1a2a8a 0%,#0b1238 45%,#060a20 100%)}
+body::before,body::after{content:"";position:fixed;pointer-events:none;z-index:0;border-radius:50%;filter:blur(80px)}
+body::before{width:60vw;height:60vw;left:-18vw;top:-24vw;background:radial-gradient(circle,rgba(56,86,255,.75) 0%,transparent 65%);opacity:.5;animation:drift1 28s ease-in-out infinite alternate}
+body::after{width:48vw;height:48vw;right:-14vw;bottom:-22vw;background:radial-gradient(circle,rgba(245,200,76,.6) 0%,transparent 65%);opacity:.22;animation:drift2 34s ease-in-out infinite alternate}
+@keyframes drift1{to{transform:translate(20vw,16vh) scale(1.15)}}
+@keyframes drift2{to{transform:translate(-18vw,-14vh) scale(1.2)}}
+.app{position:relative;z-index:1}
+.topbar,.scores{background:rgba(9,14,48,.55);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);border-color:var(--glass-line)}
+.title{background:linear-gradient(90deg,#fff 0%,#fff 35%,#ffe49a 50%,#fff 65%,#fff 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 9s linear infinite}
+@keyframes sheen{from{background-position:100% 0}to{background-position:-150% 0}}
+.btn{background:rgba(255,255,255,.035);border-color:var(--glass-line);transition:transform .25s var(--ease),background .2s,border-color .2s,box-shadow .25s,filter .2s}
+.btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.3)}
+.btn:active:not(:disabled){transform:translateY(0) scale(.96)}
+.btn.primary{background:var(--gold-grad);border-color:transparent;box-shadow:0 6px 20px rgba(245,200,76,.25),inset 0 1px 0 rgba(255,255,255,.55)}
+.btn.primary:hover:not(:disabled){box-shadow:0 12px 30px rgba(245,200,76,.42),inset 0 1px 0 rgba(255,255,255,.55)}
+
+/* board */
+.board{perspective:1400px}
+.theme-cell{background:linear-gradient(135deg,rgba(34,50,150,.72),rgba(14,22,80,.72));border-color:var(--glass-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 20px rgba(3,6,30,.25);backdrop-filter:blur(6px)}
+.cell{position:relative;overflow:hidden;background:var(--cell-bg);border:1px solid rgba(170,190,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -8px 16px rgba(0,0,0,.22),0 10px 22px rgba(3,6,30,.35);transition:transform .45s var(--spring),box-shadow .35s var(--ease)}
+.cell .v{display:inline-block;background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4));transition:transform .45s var(--spring)}
+.cell::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.3) 48%,transparent 66%);transform:translateX(-130%);pointer-events:none}
+button.cell:not(.used):hover{background:var(--cell-bg-hi);transform:translateY(-5px) scale(1.04);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px rgba(245,200,76,.6),0 18px 36px rgba(245,200,76,.22),0 10px 22px rgba(3,6,30,.4);z-index:2}
+button.cell:not(.used):hover .v{transform:scale(1.12)}
+button.cell:not(.used):hover::after{transform:translateX(130%);transition:transform .8s var(--ease)}
+.cell.used{background:rgba(255,255,255,.015);border:1px dashed rgba(154,166,220,.16);box-shadow:none}
+.cell.used .v{background:none;color:rgba(154,166,220,.2);filter:none}
+.cell.used::after{display:none}
+button.cell.used:hover{background:rgba(255,255,255,.04)}
+.board.readonly .cell::after{display:none}
+.board.enter .cell,.board.enter .theme-cell{animation:cellIn .75s var(--spring) both;animation-delay:calc(var(--i) * 20ms)}
+.board.enter .theme-cell{animation-name:themeIn}
+@keyframes cellIn{from{opacity:0;transform:translateY(28px) rotateX(-60deg) scale(.82)}}
+@keyframes themeIn{from{opacity:0;transform:translateX(-36px)}}
+.board.return{animation:boardBack .5s var(--ease) both}
+@keyframes boardBack{from{opacity:0;transform:scale(1.04);filter:blur(6px)}}
+.cell.just-used{animation:usedFlip .9s var(--ease) .2s both}
+@keyframes usedFlip{0%{transform:rotateY(0);background:var(--cell-bg);opacity:1}49%{background:var(--cell-bg)}50%{transform:rotateY(90deg)}100%{transform:rotateY(0)}}
+
+/* question */
+.qview{position:relative;overflow:hidden;background:linear-gradient(160deg,rgba(38,60,200,.94) 0%,rgba(21,33,125,.94) 50%,rgba(13,21,82,.96) 100%);border:1px solid rgba(170,190,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 80px rgba(2,4,24,.55)}
+.qview::before{content:"";position:absolute;left:50%;top:50%;width:160%;aspect-ratio:1;translate:-50% -50%;background:conic-gradient(from 0deg,transparent 0 62%,rgba(245,200,76,.09) 75%,transparent 88%);animation:spin 16s linear infinite;pointer-events:none}
+.qview>*{position:relative}
+@keyframes spin{to{rotate:1turn}}
+.qtheme b{background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.qanswer{text-shadow:0 0 34px rgba(245,200,76,.35)}
+.qview.opening .qmeta{animation:fadeUp .55s var(--ease) .4s both}
+.qview.opening .qtext{animation:textIn .9s var(--ease) .48s both}
+.qview.opening .qpic{animation:picIn .9s var(--ease) .42s both}
+.qview.opening .hostbar{animation:fadeUp .55s var(--ease) .65s both}
+.qview.opening .host-answer{animation:answerIn .8s var(--spring) .75s both}
+.qanswer.appear{animation:answerIn .85s var(--spring) both}
+.qpic.appear,.qmedia.appear,.aplayer.appear{animation:picIn .8s var(--ease) .15s both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}}
+@keyframes textIn{from{opacity:0;transform:translateY(20px);filter:blur(12px)}}
+@keyframes picIn{from{opacity:0;transform:scale(.9);filter:blur(10px)}}
+@keyframes answerIn{0%{opacity:0;transform:scale(.55) translateY(12px);filter:blur(12px)}60%{opacity:1;filter:blur(0)}100%{transform:none}}
+.zoom-val{position:absolute !important;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;font-size:clamp(90px,15vw,280px);background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent;pointer-events:none;z-index:3;animation:valOut 1s var(--ease) .1s both}
+@keyframes valOut{0%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1)}55%{opacity:1;transform:scale(1.05)}100%{opacity:0;transform:scale(1.6);filter:blur(14px)}}
+
+/* видео и звук */
+.qmedia{display:block;object-fit:contain;border-radius:12px;background:transparent;outline:none}
+.aplayer{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,3vh,30px)}
+.aplay{width:clamp(110px,13vw,220px);aspect-ratio:1;border-radius:50%;border:0;cursor:pointer;background:var(--gold-grad);color:#1d1700;box-shadow:0 0 0 10px rgba(245,200,76,.12),0 18px 50px rgba(245,200,76,.35);display:grid;place-items:center;transition:transform .35s var(--spring);flex:none}
+.aplay:hover{transform:scale(1.07)}
+.aplay svg{width:42%;height:42%}
+.aplayer.playing .aplay{animation:ring 1.6s ease-out infinite}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(245,200,76,.5),0 18px 50px rgba(245,200,76,.35)}100%{box-shadow:0 0 0 40px rgba(245,200,76,0),0 18px 50px rgba(245,200,76,.35)}}
+.eq{display:flex;align-items:flex-end;gap:clamp(4px,.5vw,8px);height:clamp(34px,7vh,70px);flex:none}
+.eq i{display:block;width:clamp(6px,.6vw,11px);height:18%;border-radius:4px;background:var(--gold-grad);transition:height .3s}
+.aplayer.playing .eq i{animation:eq 1s ease-in-out infinite;animation-delay:calc(var(--k) * -.13s)}
+@keyframes eq{0%,100%{height:15%}50%{height:100%}}
+.abar{width:min(640px,80%);height:9px;border-radius:99px;background:rgba(255,255,255,.13);overflow:hidden;cursor:pointer;flex:none}
+.abar span{display:block;height:100%;width:0;background:var(--gold-grad)}
+.atime{font-variant-numeric:tabular-nums;color:var(--muted);font-size:clamp(13px,1.1vw,18px);flex:none}
+.media-note{font-size:clamp(15px,1.5vw,24px);color:#ffe49a;padding:10px 18px;border:1px dashed rgba(245,200,76,.45);border-radius:12px}
+
+/* 4 картинки-варианта */
+.opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:clamp(8px,1vw,18px);padding:10px 8px}
+.opt{position:relative;margin:0;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;border-radius:16px;padding:6px;background:rgba(0,0,0,.18);border:2px solid rgba(170,190,255,.18);transition:opacity .6s var(--ease),transform .6s var(--spring),border-color .4s,box-shadow .5s,filter .6s}
+.opt img{display:block;width:100%;height:100%;object-fit:contain;border-radius:11px;cursor:zoom-in}
+.opt .lbl{position:absolute;top:12px;left:12px;width:clamp(30px,2.5vw,48px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:clamp(16px,1.5vw,28px);background:rgba(9,14,48,.82);color:var(--gold);border:1px solid rgba(245,200,76,.55);z-index:1}
+.opt.empty{color:var(--muted);font-size:14px}
+.opt.win{border-color:var(--good);box-shadow:0 0 0 4px var(--good),0 0 70px rgba(52,211,153,.65);transform:scale(1.035);z-index:2;background:rgba(52,211,153,.12)}
+.opt.win .lbl{background:var(--good);color:#032417;border-color:var(--good)}
+.opt.win::after{content:"✓";position:absolute;top:12px;right:12px;width:clamp(36px,3.2vw,60px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--good);color:#032417;font-weight:800;font-size:clamp(20px,1.9vw,34px);animation:answerIn .7s var(--spring) both;z-index:1}
+.opt.lose{opacity:.32;filter:grayscale(.7) blur(1px);transform:scale(.97)}
+.qview.opening .opt{animation:picIn .8s var(--ease) both;animation-delay:calc(.45s + var(--k) * 100ms)}
+.host-body .opt img{cursor:default}
+
+/* scores */
+.pcard{position:relative;overflow:visible;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015));border-color:var(--glass-line);transition:transform .35s var(--spring),box-shadow .3s,border-color .3s}
+button.pcard:hover{transform:translateY(-3px)}
+.pcard.gain{animation:gain 1.1s var(--ease)}
+.pcard.loss{animation:loss .8s var(--ease)}
+@keyframes gain{25%{box-shadow:0 0 0 3px var(--good),0 0 44px rgba(52,211,153,.55);transform:translateY(-5px) scale(1.035)}}
+@keyframes loss{20%{transform:translateX(-7px);box-shadow:0 0 0 3px var(--bad),0 0 30px rgba(255,91,107,.45)}40%{transform:translateX(7px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.delta{position:absolute;right:16px;top:-10px;font-family:var(--font-display);font-weight:700;font-size:clamp(20px,2vw,36px);pointer-events:none;animation:deltaUp 1.8s var(--ease) forwards;z-index:3}
+.delta.plus{color:var(--good);text-shadow:0 0 20px rgba(52,211,153,.75)}
+.delta.minus{color:var(--bad);text-shadow:0 0 20px rgba(255,91,107,.6)}
+@keyframes deltaUp{0%{opacity:0;transform:translateY(18px) scale(.5)}18%{opacity:1;transform:translateY(-8px) scale(1.2)}70%{opacity:1;transform:translateY(-22px) scale(1)}100%{opacity:0;transform:translateY(-44px)}}
+
+/* modals, toast */
+.modal-root{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.modal-root.open{animation:fadeIn .3s ease both}
+.modal{background:linear-gradient(160deg,rgba(30,46,150,.93),rgba(13,21,82,.96));border-color:rgba(170,190,255,.22);animation:modalIn .5s var(--spring) both}
+.modal.lightbox{background:transparent}
+@keyframes modalIn{from{opacity:0;transform:translateY(28px) scale(.92)}}
+@keyframes fadeIn{from{opacity:0}}
+.results li{animation:rowIn .65s var(--spring) both;animation-delay:calc(var(--i,0) * 120ms + .2s)}
+@keyframes rowIn{from{opacity:0;transform:translateX(-34px) scale(.95)}}
+.celebrate-title{background:linear-gradient(90deg,#ffe49a,#fff,#f5c84c,#fff,#ffe49a);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent !important;animation:sheen 3s linear infinite,titlePop .9s var(--spring) both}
+@keyframes titlePop{from{opacity:0;transform:scale(.5)}}
+.seg button{transition:background .2s,color .2s,transform .2s var(--spring)}
+.seg button[aria-pressed="true"]{transform:scale(1.04)}
+.toast{background:rgba(255,255,255,.93);backdrop-filter:blur(8px);box-shadow:0 14px 34px rgba(0,0,0,.4);transition:opacity .3s,transform .5s var(--spring)}
+
+/* editor */
+.card{background:linear-gradient(160deg,rgba(26,40,128,.68),rgba(12,19,74,.72));border-color:var(--glass-line);backdrop-filter:blur(10px)}
+.theme-ed{background:rgba(6,10,36,.5);border-color:var(--glass-line)}
+input[type=text],input[type=number],textarea{background:rgba(6,10,36,.6);border-color:var(--glass-line);transition:border-color .2s,box-shadow .2s}
+input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(245,200,76,.18)}
+.rtab{transition:background .2s,color .2s,transform .25s var(--spring)}
+.rtab:hover{transform:translateY(-1px)}
+
+
+/* special questions */
+.special-intro{display:flex;flex-direction:column}
+.special-intro::before{width:220%;background:repeating-conic-gradient(from 0deg,rgba(245,200,76,.11) 0 5deg,transparent 5deg 15deg);animation:spin 40s linear infinite}
+.special-intro::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 48%,rgba(245,200,76,.18),transparent 70%);pointer-events:none;animation:glowBreath 3s ease-in-out infinite}
+@keyframes glowBreath{50%{opacity:.55}}
+.sp-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,2.5vh,30px);text-align:center;z-index:1}
+.sp-kicker{font-size:clamp(14px,1.4vw,26px);font-weight:600;letter-spacing:.45em;text-transform:uppercase;color:#ffe49a;padding-left:.45em}
+.sp-name{font-family:var(--font-display);font-weight:700;text-transform:uppercase;font-size:clamp(48px,8.5vw,170px);line-height:1.02;letter-spacing:.02em;max-width:92%;perspective:900px;filter:drop-shadow(0 0 30px rgba(245,200,76,.4));animation:nameGlow 2.6s ease-in-out 1.8s infinite}
+.sp-name .w{display:inline-block;white-space:nowrap}
+.sp-name .ch{display:inline-block;background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sp-meta{font-family:var(--font-display);font-size:clamp(16px,1.8vw,32px);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.sp-meta b{color:var(--gold)}
+.special-intro.play .sp-kicker{animation:kickIn .7s var(--ease) .35s both}
+.special-intro.play .sp-name .ch{animation:chIn .9s var(--spring) both;animation-delay:calc(.55s + var(--i) * 55ms)}
+.special-intro.play .sp-meta{animation:fadeUp .6s var(--ease) 1.3s both}
+.special-intro.play .hostbar{animation:fadeUp .6s var(--ease) 1.5s both}
+@keyframes kickIn{from{opacity:0;letter-spacing:1.2em}}
+@keyframes chIn{from{opacity:0;transform:translateY(-70px) rotateX(95deg) scale(1.7);filter:blur(10px)}}
+@keyframes nameGlow{50%{filter:drop-shadow(0 0 55px rgba(245,200,76,.75))}}
+.sp-chip{font-family:var(--font-display);font-weight:600;font-size:clamp(14px,1.3vw,24px);text-transform:uppercase;letter-spacing:.05em;padding:6px 16px;border-radius:999px;background:var(--gold-grad);color:#1d1700;box-shadow:0 0 24px rgba(245,200,76,.35)}
+.sp-banner{display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-radius:12px;border:1px solid rgba(245,200,76,.5);background:rgba(245,200,76,.1);color:#ffe49a;font-size:15px}
+.sp-banner-name{font-family:var(--font-display);font-weight:700;font-size:clamp(18px,1.7vw,30px);text-transform:uppercase;color:var(--gold)}
+.sp-banner.live{animation:pulse 1.6s infinite}
+.sp-star{position:absolute;top:6px;right:9px;color:var(--gold);font-size:clamp(12px,1.1vw,20px);text-shadow:0 0 10px rgba(245,200,76,.7)}
+.qcol{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sp-row{display:flex;gap:8px;align-items:center}
+.sp-check{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;cursor:pointer}
+.sp-check input{width:16px;height:16px;accent-color:var(--gold)}
+.sp-row input[type=text]{padding:5px 9px;font-size:13px}
+.sp-row input:disabled{opacity:.35}
+.sp-row.on .sp-check{color:var(--gold)}
+.sp-row.on input[type=text]{border-color:rgba(245,200,76,.5)}
+
+
+/* пульт ведущего и экран гостей */
+.mpanel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;padding:10px 14px;border-radius:12px;border:1px solid rgba(245,200,76,.4);background:rgba(245,200,76,.07)}
+.mstat{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px;min-width:150px}
+.zoom-note{text-align:center;color:#ffe49a;font-size:14px}
+.qpic.zoomed,.opt.zoomed{outline:3px solid var(--gold);outline-offset:3px;border-radius:12px}
+.control .opt img,.control .qpic{cursor:zoom-in}
+.screen .qpic,.screen .opt img{cursor:default}
+.startshow{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(4,7,25,.82);backdrop-filter:blur(8px);color:var(--muted);text-align:center;padding:16px}
+.startshow .btn{font-size:clamp(20px,2vw,32px)}
+
+
+/* кнопки на телефонах */
+.buzzbar{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;min-height:clamp(60px,9vh,104px);padding:10px 20px;border-radius:14px;background:rgba(0,0,0,.2);border:1px solid var(--glass-line)}
+.buzzbar.hit{background:var(--pc);border-color:var(--pc);color:var(--ink);animation:pop .4s var(--spring);box-shadow:0 0 50px var(--pc)}
+.buzzlabel{font-size:clamp(13px,1.1vw,19px);font-weight:600;opacity:.85}
+.buzzname{font-family:var(--font-display);font-size:clamp(26px,3.2vw,62px);font-weight:700;line-height:1;text-transform:uppercase;overflow-wrap:anywhere}
+.buzzside{margin-left:auto;font-size:clamp(13px,1.1vw,19px);font-weight:500;text-align:right}
+.bz-btns{display:flex;gap:10px;margin-left:auto}
+.buzzbar.hit .bz-btns .btn{box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.bz-line{display:flex;align-items:center;justify-content:center;gap:10px 16px;flex-wrap:wrap;font-size:clamp(15px,1.4vw,24px);color:var(--muted)}
+.bz-count{font-family:var(--font-display);font-size:clamp(24px,2.6vw,48px);color:var(--gold);font-variant-numeric:tabular-nums;min-width:3.2ch}
+.bz-line.armed .bz-go{font-family:var(--font-display);font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:clamp(22px,2.4vw,44px);color:var(--good);text-shadow:0 0 24px rgba(52,211,153,.6);animation:pulse 1s infinite}
+.bz-side{font-size:14px}
+.join-grid{display:grid;grid-template-columns:minmax(200px,340px) 1fr;gap:24px;align-items:center}
+.qr{background:#fff;border-radius:16px;padding:10px;line-height:0}
+.qr svg{width:100%;height:auto;display:block}
+.join-info{display:flex;flex-direction:column;gap:10px}
+.room-code{font-family:var(--font-display);font-weight:700;font-size:clamp(48px,6vw,110px);letter-spacing:.18em;line-height:1;background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.join-url{font-size:14px;color:var(--muted);word-break:break-all;margin:0}
+.join-names{display:flex;flex-wrap:wrap;gap:8px}
+.jn{padding:6px 12px;border-radius:999px;border:2px solid var(--pc);font-weight:600;animation:pop .4s var(--spring)}
+.modal.join{width:min(1100px,100%)}
+@media (max-width:640px){.join-grid{grid-template-columns:1fr}}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes pop{0%{transform:scale(.97)}40%{transform:scale(1.03)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="title" id="gameTitle">Викторина</span>
+      <span class="progress" id="progress"></span>
+    </div>
+    <div class="tools" id="mainTools">
+      <span class="keys-state off" id="linkState"><span class="dot"></span>Экран гостей не открыт</span>
+      <span class="keys-state off" id="phoneState" hidden></span>
+      <button type="button" class="btn" data-action="phones" id="phonesBtn" hidden>Телефоны</button>
+      <button type="button" class="btn" data-action="screen-setup">Экран гостей</button>
+      <button type="button" class="btn" data-action="results">Итоги</button>
+      <button type="button" class="btn" data-action="toggle-editor" id="editorBtn">Редактор</button>
+      <button type="button" class="btn" data-action="fullscreen">На весь экран</button>
+    </div>
+    <div class="tools" id="screenTools" hidden>
+      <span class="keys-state" id="screenLink"></span>
+      <button type="button" class="btn" data-action="fullscreen">На весь экран</button>
+      <button type="button" class="mini" data-action="leave-screen">Выйти из режима экрана гостей</button>
+    </div>
+  </header>
+  <main id="main"></main>
+  <footer class="scores" id="scores"></footer>
+</div>
+<div class="modal-root" id="modalRoot"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="startshow" id="startShow" hidden><button type="button" class="btn primary big" data-action="start-show">Начать показ</button><p>Один клик: окно развернётся на весь экран и включится звук</p></div>
+<input type="file" id="imgPicker" accept="image/*" hidden>
+<input type="file" id="gamePicker" accept=".json,application/json" hidden>
+
+<script>
+(() => {
+'use strict';
+
+const STORE_KEY = 'quiz-projector-v1';
+const COLORS = ['#ff7a59','#4cc9f0','#a3e635','#f472b6','#a78bfa','#fbbf24','#2dd4bf','#fb923c','#fda4af','#93c5fd'];
+const DEFAULT_SETTINGS = {sound:true, buzz:true, buzzDelay:90, penalty:true};
+const OPT_LABELS = ['A', 'B', 'C', 'D'];
+
+const SAMPLE = [
+  ['География', [
+    ['Самая длинная река Европы', 'Волга'],
+    ['Столица Австралии', 'Канберра'],
+    ['На границе каких двух стран находятся водопады Игуасу?', 'Аргентина и Бразилия'],
+    ['Самое глубокое озеро в мире', 'Байкал'],
+    ['Какое море не имеет берегов?', 'Саргассово'],
+    ['Самая высокая гора Африки', 'Килиманджаро'],
+    ['Какие две страны граничат с наибольшим числом государств — по 14?', 'Китай и Россия'],
+    ['В каком городе на высоте около 3600 м заседает правительство страны?', 'Ла-Пас (Боливия)']
+  ]],
+  ['Наука', [
+    ['Какая планета ближе всего к Солнцу?', 'Меркурий'],
+    ['Химический символ золота', 'Au'],
+    ['Сколько костей в скелете взрослого человека?', '206'],
+    ['Кто создал теорию относительности?', 'Альберт Эйнштейн'],
+    ['Какого газа больше всего в атмосфере Земли?', 'Азота (около 78%)'],
+    ['Самый твёрдый природный минерал', 'Алмаз'],
+    ['Кто открыл пенициллин?', 'Александр Флеминг'],
+    ['С какой скоростью свет распространяется в вакууме (примерно)?', 'Около 300 000 км/с']
+  ]],
+  ['Кино и мультфильмы', [
+    ['Как зовут крокодила, друга Чебурашки?', 'Гена'],
+    ['Кто снял фильм «Титаник» (1997)?', 'Джеймс Кэмерон'],
+    ['В каком фильме впервые прозвучала фраза «I’ll be back»?', '«Терминатор»'],
+    ['Сколько фильмов в основной серии о Гарри Поттере?', '8'],
+    ['Как зовут главного героя «Матрицы»?', 'Нео (Томас Андерсон)'],
+    ['Какой фильм первым на неанглийском языке получил «Оскар» как лучший фильм?', '«Паразиты»'],
+    ['Из какого мультфильма песня «Hakuna Matata»?', '«Король Лев»'],
+    ['Какой советский фильм получил «Оскар» в 1981 году?', '«Москва слезам не верит»']
+  ]],
+  ['Спорт', [
+    ['Сколько игроков одной команды на поле в футболе?', '11'],
+    ['В каком виде спорта прыгают тройной аксель?', 'Фигурное катание'],
+    ['Раз во сколько лет проходят летние Олимпийские игры?', 'Раз в 4 года'],
+    ['Длина марафонской дистанции', '42,195 км'],
+    ['Как в теннисе называется подача, которую соперник даже не коснулся?', 'Эйс'],
+    ['В каком виде спорта соединены лыжная гонка и стрельба?', 'Биатлон'],
+    ['Длина олимпийского бассейна', '50 метров'],
+    ['Где прошли первые Олимпийские игры современности?', 'Афины, 1896']
+  ]],
+  ['Еда', [
+    ['Родина пиццы', 'Италия'],
+    ['Главный ингредиент гуакамоле', 'Авокадо'],
+    ['Как называется острая зелёная приправа к суши?', 'Васаби'],
+    ['Из молока какого животного делают моцареллу ди буфала?', 'Буйволицы'],
+    ['Самая дорогая пряность в мире по весу', 'Шафран'],
+    ['Из какой страны родом паэлья?', 'Испания (Валенсия)'],
+    ['Какой фрукт в Юго-Восточной Азии называют «королём фруктов»?', 'Дуриан'],
+    ['Как называется кофе из зёрен, прошедших через пищеварение циветты?', 'Копи-лувак']
+  ]]
+];
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ru-RU');
+
+// все поля вопроса со значениями по умолчанию
+function normQ(q) {
+  q.id = q.id || uid(); q.points = Number(q.points) || 0; q.q = q.q ?? ''; q.a = q.a ?? ''; q.used = !!q.used;
+  q.img = q.img || null; q.imgFor = q.imgFor === 'a' ? 'a' : 'q';
+  q.special = !!q.special; q.specialName = String(q.specialName ?? '');
+  q.media = q.media || null; q.mediaKind = q.mediaKind === 'audio' ? 'audio' : 'video'; q.mediaFor = q.mediaFor === 'a' ? 'a' : 'q';
+  q.optsOn = !!q.optsOn;
+  q.opts = [0, 1, 2, 3].map(i => (Array.isArray(q.opts) && q.opts[i]) || null);
+  q.correct = Number.isInteger(q.correct) && q.correct >= 0 && q.correct < 4 ? q.correct : -1;
+  return q;
+}
+const newQ = (points, q = '', a = '') => normQ({id: uid(), points, q, a});
+
+function sampleState() {
+  return {
+    title: 'Викторина',
+    sample: true,
+    settings: {...DEFAULT_SETTINGS},
+    players: ['Игрок 1', 'Игрок 2', 'Игрок 3'].map((name, i) => ({id: uid(), name, score: 0, color: COLORS[i]})),
+    round: 0,
+    rounds: [
+      {id: uid(), name: 'Раунд 1', themes: SAMPLE.map(([name, qs]) => ({
+        id: uid(), name,
+        questions: qs.map(([q, a], i) => newQ((i + 1) * 100, q, a))
+      }))},
+      blankRound(2), blankRound(3)
+    ]
+  };
+}
+// пустой раунд-заготовка: 5 тем по 8 вопросов, стоимость растёт с номером раунда
+function blankRound(n) {
+  return {id: uid(), name: `Раунд ${n}`, themes: Array.from({length: 5}, (_, ti) => ({
+    id: uid(), name: `Тема ${ti + 1}`,
+    questions: Array.from({length: 8}, (_, i) => newQ((i + 1) * 100 * n))
+  }))};
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.players)) return null;
+    if (!Array.isArray(d.rounds)) {
+      if (!Array.isArray(d.themes)) return null;
+      d.rounds = [{id: uid(), name: 'Раунд 1', themes: d.themes}, blankRound(2), blankRound(3)];
+      d.round = 0;
+    }
+    delete d.themes;
+    d.rounds.forEach((r, i) => { r.id = r.id || uid(); r.name = r.name ?? `Раунд ${i + 1}`; r.themes = Array.isArray(r.themes) ? r.themes : []; });
+    if (!d.rounds.length) d.rounds.push(blankRound(1));
+    d.round = Math.min(Math.max(0, Number(d.round) || 0), d.rounds.length - 1);
+    d.settings = Object.assign({...DEFAULT_SETTINGS}, d.settings || {});
+    d.players.forEach((p, i) => { p.id = p.id || uid(); p.score = Number(p.score) || 0; p.color = p.color || COLORS[i % COLORS.length]; p.name = p.name ?? ''; });
+    d.rounds.flatMap(r => r.themes).forEach(t => { t.id = t.id || uid(); t.name = t.name ?? ''; t.questions = Array.isArray(t.questions) ? t.questions : []; t.questions.forEach(normQ); });
+    return d;
+  } catch (e) { return null; }
+}
+
+const loadedState = load();
+const stateLoaded = !!loadedState;
+let state = loadedState || sampleState();
+let view = 'board';          // 'board' | 'question' | 'editor'
+let cur = null;              // открытый вопрос: {tid, qid, revealed, intro}
+let modal = null;            // 'award' | 'adjust' | 'confirm' | 'results' | 'copy' | 'image' | 'round' | 'host'
+let award = null;            // {points, sel:{pid:-1|0|1}}
+let adjustPid = null;
+let confirmCb = null;
+let saveTimer = null;
+
+function save() { if (isScreen) return; try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} broadcast(); }
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
+
+/* ---------- файлы (картинки, звук, видео): хранятся в IndexedDB этого браузера ---------- */
+const IMG_DB = 'quiz-projector-images';
+const imgUrls = new Map();   // id -> blob: URL
+let idb = null;
+let warnedNoDb = false;
+let pendingPick = null;      // {tid, qid, slot:'img'|'media'|'opt', i}
+const inflight = new Set();  // только что сохранённые, ещё не привязанные к вопросу
+
+function openDB() {
+  return new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open(IMG_DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('images');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+}
+function idbDo(mode, fn) {
+  return new Promise((res, rej) => {
+    const tx = idb.transaction('images', mode);
+    const req = fn(tx.objectStore('images'));
+    tx.oncomplete = () => res(req ? req.result : undefined);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error);
+  });
+}
+const imgUrl = id => (id && imgUrls.get(id)) || '';
+function referencedImages(withMedia = true) {
+  const s = new Set(inflight);
+  allThemes().forEach(t => t.questions.forEach(q => {
+    if (q.img) s.add(q.img);
+    if (withMedia && q.media) s.add(q.media);
+    (q.opts || []).forEach(id => { if (id) s.add(id); });
+  }));
+  return s;
+}
+async function initImages() {
+  try { idb = await openDB(); } catch (e) { idb = null; }
+  if (!idb) return;
+  for (const id of referencedImages()) {
+    try { const blob = await idbDo('readonly', st => st.get(id)); if (blob) imgUrls.set(id, URL.createObjectURL(blob)); } catch (e) {}
+  }
+  if (stateLoaded && !isScreen) gcImages();
+  if (imgUrls.size && !modal) render();
+}
+async function storeImage(blob) {
+  const id = 'img_' + uid();
+  inflight.add(id);
+  if (idb) {
+    try { await idbDo('readwrite', st => st.put(blob, id)); }
+    catch (e) { inflight.delete(id); toast('Не удалось сохранить файл: в браузере закончилось место'); return null; }
+  } else if (!warnedNoDb) {
+    warnedNoDb = true;
+    toast('Браузер не даёт сохранять файлы: после перезагрузки они пропадут');
+  }
+  imgUrls.set(id, URL.createObjectURL(blob));
+  return id;
+}
+// удаляет файлы, которые больше ни к одному вопросу не привязаны
+async function gcImages() {
+  if (isScreen) return;
+  const keep = referencedImages();
+  for (const [id, url] of [...imgUrls]) if (!keep.has(id)) { URL.revokeObjectURL(url); imgUrls.delete(id); }
+  if (!idb) return;
+  try {
+    const keys = await idbDo('readonly', st => st.getAllKeys());
+    const drop = (keys || []).filter(k => !keep.has(k));
+    if (drop.length) await idbDo('readwrite', st => { drop.forEach(k => st.delete(k)); return null; });
+  } catch (e) {}
+}
+// большие фото уменьшаем до размера экрана, чтобы хватило места на 50+ картинок
+async function prepareImage(file) {
+  if (file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (!w || !h) return file;
+    const scale = Math.min(1, 1920 / w, 1920 / h);
+    if (scale === 1 && file.size <= 1.5e6) return file;
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    let blob = await new Promise(r => c.toBlob(r, 'image/webp', 0.88));
+    if (!blob || blob.type !== 'image/webp') {
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+      blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+    }
+    return blob || file;
+  } finally { URL.revokeObjectURL(url); }
+}
+const isImage = f => !!f && /^image\//.test(f.type);
+const isMedia = f => !!f && /^(audio|video)\//.test(f.type);
+// slot: 'img' — картинка вопроса, 'opt' — вариант i, 'media' — звук или видео
+async function attachFile(tid, qid, file, slot = 'img', i = 0) {
+  const {q} = findQ(tid, qid); if (!q) return;
+  if (slot === 'media') {
+    if (!isMedia(file)) { toast('Это не звук и не видео. Подойдут MP3, M4A, WAV, MP4, WEBM'); return; }
+    if (file.size > 300e6) toast('Файл больше 300 МБ: загрузка займёт время');
+    else toast('Загружаю файл…');
+  } else {
+    if (!isImage(file)) { toast('Это не картинка. Подойдут JPG, PNG, WEBP или GIF'); return; }
+    toast('Загружаю картинку…');
+  }
+  let blob = file;
+  if (slot !== 'media') { try { blob = await prepareImage(file); } catch (e) { toast('Не получилось открыть картинку'); return; } }
+  const id = await storeImage(blob);
+  if (!id) return;
+  const {q: target} = findQ(tid, qid);   // вопрос мог быть удалён, пока грузился файл
+  if (target) {
+    if (slot === 'media') { target.media = id; target.mediaKind = file.type.startsWith('audio') ? 'audio' : 'video'; }
+    else if (slot === 'opt') { target.opts[i] = id; target.optsOn = true; }
+    else target.img = id;
+    state.sample = false;
+  }
+  inflight.delete(id);
+  save(); gcImages();
+  if (view === 'editor') renderEditor();
+  toast(slot === 'media' ? (file.type.startsWith('audio') ? 'Звук добавлен' : 'Видео добавлено') : 'Картинка добавлена');
+}
+
+const player = id => state.players.find(p => p.id === id);
+const allThemes = () => state.rounds.flatMap(r => r.themes);
+const curRound = () => state.rounds[state.round] || state.rounds[0];
+const gameThemes = () => (curRound() || {themes: []}).themes;
+let editRound = 0;   // какой раунд открыт в редакторе
+const edRound = () => state.rounds[Math.min(editRound, state.rounds.length - 1)];
+const editThemes = () => edRound().themes;
+const findTheme = tid => allThemes().find(x => x.id === tid);
+const roundLeft = r => r.themes.some(t => t.questions.some(q => !q.used));
+function findQ(tid, qid) {
+  const t = findTheme(tid);
+  const q = t ? t.questions.find(x => x.id === qid) : null;
+  return {t, q};
+}
+const hasOpts = q => !!(q.optsOn && (q.opts || []).some(Boolean));
+
+/* ---------- звук ---------- */
+let actx = null;
+function audio() {
+  if (!state.settings.sound) return null;
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  } catch (e) { return null; }
+}
+function tone(freq, start, dur, type = 'sine', vol = 0.16) {
+  if (!isScreen && screenLinked()) return;   // звуки идут из колонок проектора, с экрана гостей
+  const a = audio(); if (!a) return;
+  const t0 = a.currentTime + start;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(t0); o.stop(t0 + dur + 0.03);
+}
+const sfx = {
+  open()  { tone(523, 0, .12, 'triangle', .14); tone(784, .1, .18, 'triangle', .14); },
+  right() { tone(660, 0, .12); tone(880, .12, .12); tone(1320, .24, .35); },
+  ping()  { tone(880, 0, .15, 'triangle', .12); },
+  buzz()  { tone(988, 0, .12, 'square', .09); tone(1319, .12, .3, 'square', .09); },
+  wrong() { tone(170, 0, .5, 'sawtooth', .1); },
+  arm()   { tone(660, 0, .1, 'square', .07); tone(990, .1, .16, 'square', .07); },
+  special() { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .15 + i * .09, i === 5 ? .9 : .22, 'triangle', .13)); tone(65, 0, 1.2, 'sine', .2); },
+  fanfare() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .13, i === 3 ? .6 : .16, 'triangle', .15)); }
+};
+
+/* ---------- два окна: пульт ведущего (с ответами) и экран гостей (без ответов) ---------- */
+const LIVE_KEY = 'quiz-projector-live';
+const MODE_KEY = 'quiz-projector-mode';
+let isScreen = location.hash === '#screen';
+try { if (sessionStorage.getItem(MODE_KEY) === 'screen') isScreen = true; } catch (e) {}
+let overlay = null;          // что пульт показывает гостям поверх игры: {kind:'round'|'results', ...}
+let lastSync = 0;            // экран гостей: когда последний раз слышали пульт
+let lastScreen = 0;          // пульт: когда последний раз слышали экран гостей
+let mstat = null;            // пульт: состояние звука/видео на экране гостей
+let bc = null;
+try { bc = new BroadcastChannel('quiz-projector-sync'); } catch (e) { bc = null; }
+const send = m => { try { if (bc) bc.postMessage(m); } catch (e) {} };
+const screenLinked = () => Date.now() - lastScreen < 6000;
+
+function broadcast() {
+  if (isScreen) return;
+  const snap = {state, view: view === 'question' ? 'question' : 'board', cur: view === 'question' ? cur : null, overlay};
+  send({type: 'sync', snap});
+  try { localStorage.setItem(LIVE_KEY, JSON.stringify(snap)); } catch (e) {}
+}
+async function loadMissingImages() {
+  if (!idb) return false;
+  let added = false;
+  for (const id of referencedImages()) {
+    if (imgUrls.has(id)) continue;
+    try { const blob = await idbDo('readonly', st => st.get(id)); if (blob) { imgUrls.set(id, URL.createObjectURL(blob)); added = true; } } catch (e) {}
+  }
+  return added;
+}
+let leaving = false;
+// экран гостей получает состояние от пульта и сам проигрывает анимации переходов
+function applySnap(snap) {
+  if (!isScreen || !snap || !snap.state) return;
+  const prevView = view, prevCur = cur;
+  state = snap.state; overlay = snap.overlay || null; lastSync = Date.now();
+  allThemes().forEach(t => t.questions.forEach(normQ));
+  const nextView = snap.view, nextCur = snap.cur;
+  if (prevView === 'question' && nextView !== 'question' && prevCur) {
+    stopMedia();
+    justUsed = prevCur.qid;
+    view = nextView; cur = nextCur;
+    const el = $('.qview');
+    if (el && el.animate && !reducedMotion() && !leaving) {
+      leaving = true;
+      el.animate([{opacity: 1, transform: 'none', filter: 'blur(0)'}, {opacity: 0, transform: 'scale(.94)', filter: 'blur(8px)'}],
+        {duration: 280, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards'}).onfinish = () => { leaving = false; renderScreen(); };
+      renderTop(); renderOverlay();
+      return;
+    }
+  } else if (nextView === 'question' && nextCur) {
+    const isNew = prevView !== 'question' || !prevCur || prevCur.qid !== nextCur.qid;
+    if (isNew) {
+      const cell = document.querySelector(`.cell[data-qid="${nextCur.qid}"]`);
+      zoomFrom = cell ? cell.getBoundingClientRect() : null;
+      if (nextCur.intro) sfx.special(); else sfx.open();
+    } else {
+      if (prevCur.intro && !nextCur.intro) sfx.open();
+      const {q} = findQ(nextCur.tid, nextCur.qid);
+      if (!prevCur.revealed && nextCur.revealed && q && hasOpts(q) && q.correct >= 0) sfx.right();
+      const pb = prevCur.buzz, nb = nextCur.buzz;
+      if (pb && nb) {
+        const pr = respOf(pb);
+        const nr = nb.order.find(id => nb.marks[id] !== 'wrong') || null;
+        if (nr && nr !== pr) sfx.buzz();
+        else if (pr && pb.marks[pr] !== 'wrong' && nb.marks[pr] === 'wrong') sfx.wrong();
+        else if (pr && pb.marks[pr] !== 'right' && nb.marks[pr] === 'right') sfx.right();
+        if (!pb.armed && nb.armed && !nr) sfx.arm();
+      }
+    }
+  }
+  view = nextView; cur = nextCur;
+  if (!leaving) renderScreen();
+  loadMissingImages().then(added => { if (added && !leaving) renderScreen(); });
+}
+// команды звука и видео с пульта выполняет экран гостей
+function sendMstat(extra = {}) {
+  if (!isScreen || !liveMedia) return;
+  const m = liveMedia.node._media;
+  send({type: 'mstat', id: liveMedia.id, playing: !m.paused, t: m.currentTime || 0, dur: m.duration || 0, ...extra});
+}
+function mediaCommand(op) {
+  if (!liveMedia) { send({type: 'mstat', missing: true}); return; }
+  const m = liveMedia.node._media;
+  const play = () => m.play().catch(() => sendMstat({blocked: true}));
+  if (op === 'play') play();
+  else if (op === 'pause') m.pause();
+  else if (op === 'restart') { m.currentTime = 0; play(); }
+}
+if (bc) bc.onmessage = e => {
+  const m = e.data || {};
+  if (isScreen) {
+    if (m.type === 'sync') applySnap(m.snap);
+    else if (m.type === 'media') mediaCommand(m.op);
+    else if (m.type === 'ping' && m.from === 'control') { const was = Date.now() - lastSync < 6000; lastSync = Date.now(); if (!was) renderTop(); }
+  } else {
+    if (m.type === 'hello') { lastScreen = Date.now(); broadcast(); renderLink(); }
+    else if (m.type === 'ping' && m.from === 'screen') { const was = screenLinked(); lastScreen = Date.now(); if (!was) renderLink(true); }
+    else if (m.type === 'cmd') handleScreenCmd(m);
+    else if (m.type === 'mstat') {
+      if (m.blocked) toast('Экран гостей не дал включить звук: кликните один раз по окну гостей');
+      if (m.missing) toast('На экране гостей сейчас нет звука или видео');
+      mstat = m; updateMstat();
+    }
+  }
+};
+window.addEventListener('storage', e => {
+  if (isScreen && e.key === LIVE_KEY && e.newValue) { try { applySnap(JSON.parse(e.newValue)); } catch (_) {} }
+});
+setInterval(() => {
+  send({type: 'ping', from: isScreen ? 'screen' : 'control'});
+  if (isScreen) renderTop(); else renderLink();
+}, 2000);
+let linkWas = null;
+function renderLink(force) {
+  if (isScreen) return;
+  const on = screenLinked();
+  const ls = $('#linkState');
+  ls.classList.toggle('off', !on);
+  ls.innerHTML = `<span class="dot"></span>${on ? 'Экран гостей подключён' : 'Экран гостей не открыт'}`;
+  if ((linkWas !== null && linkWas !== on) || force) { if (view === 'question' && !modal) renderControlQuestion(); }
+  linkWas = on;
+}
+// экран гостей может только открыть клетку
+function handleScreenCmd(m) {
+  if (m.action !== 'open-q' || view === 'question' || view === 'editor' || modal) return;
+  const {q} = findQ(m.tid, m.qid);
+  if (!q || q.used) return;
+  zoomFrom = null;
+  openQuestion(m.tid, m.qid);
+}
+function becomeScreen() {
+  stopMedia();
+  try { sessionStorage.setItem(MODE_KEY, 'screen'); } catch (e) {}
+  location.reload();
+}
+function startScreen() {
+  closeModal();
+  document.body.classList.add('screen');
+  try { const raw = localStorage.getItem(LIVE_KEY); if (raw) { const snap = JSON.parse(raw); state = snap.state || state; view = snap.view; cur = snap.cur; overlay = snap.overlay || null; allThemes().forEach(t => t.questions.forEach(normQ)); } } catch (e) {}
+  send({type: 'hello'});
+  $('#startShow').hidden = false;
+  renderScreen();
+}
+function leaveScreen() {
+  stopMedia();
+  try { sessionStorage.removeItem(MODE_KEY); } catch (e) {}
+  if (location.hash === '#screen') history.replaceState(null, '', location.pathname + location.search);
+  location.reload();
+}
+function openScreenSetup() {
+  modal = 'setup';
+  showModal(`<h2>Экран гостей</h2>
+    <ol class="steps">
+      <li>Откройте эту же викторину <b>во втором окне того же браузера</b> (та же ссылка).</li>
+      <li>В том окне нажмите «Экран гостей» → <b>«Сделать это окно экраном гостей»</b>.</li>
+      <li>Подключите проектор в режиме «Расширить» (Windows: Win+P). Окно гостей перетащите на проектор и один раз кликните по нему: оно развернётся на весь экран и включит звук.</li>
+    </ol>
+    <p class="sub">Это окно остаётся у вас: здесь видны ответы и все кнопки. На экране гостей ответов нет, а гости могут только открыть вопрос кликом по клетке. Звук и видео играют на экране гостей, а включаете их вы отсюда.</p>
+    <div class="mfoot">
+      <button type="button" class="btn" data-action="modal-close">Закрыть</button>
+      <button type="button" class="btn primary" data-action="become-screen">Сделать это окно экраном гостей</button>
+    </div>`, 'wide');
+}
+
+/* ---------- кнопки на телефонах: телефон ↔ ноутбук напрямую (PeerJS), работает в версии на своём сайте ---------- */
+const HOSTED = !/claude/i.test(location.hostname) && !(window.claude && window.claude.use);
+const urlq = new URLSearchParams(location.search);
+const PEER_OPTS = urlq.get('peerhost') ? {host: urlq.get('peerhost'), port: Number(urlq.get('peerport') || 9000), path: urlq.get('peerpath') || '/', secure: urlq.get('peersecure') === '1'} : {};
+const ROOM_PREFIX = 'svoya-quiz-buzz-';
+const LIB_PEER = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+const LIB_QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+const BZ_WINDOW = 180;       // мс: почти одновременные нажатия сравниваем по часам телефонов
+const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+let peer = null, peerReady = false;
+const phones = new Map();    // id соединения -> {conn, pid, samples, offset}
+const buzzOn = () => HOSTED && state.settings.buzz !== false;
+const buzzDelay = () => Math.max(0, Number(state.settings.buzzDelay ?? 90) || 0);
+function roomCode() { if (!state.room) { state.room = String(1000 + Math.floor(Math.random() * 9000)); save(); } return state.room; }
+function joinUrl() {
+  const u = new URL('buzz.html', location.href);
+  u.search = ''; u.hash = '';
+  u.searchParams.set('room', roomCode());
+  ['peerhost', 'peerport', 'peerpath', 'peersecure'].forEach(k => { if (urlq.get(k)) u.searchParams.set(k, urlq.get(k)); });
+  return u.toString();
+}
+function qrSvg(text) {
+  if (!window.qrcode) return '';
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+  return q.createSvgTag({cellSize: 8, margin: 2, scalable: true});
+}
+function respOf(bz) { return bz ? bz.order.find(id => bz.marks[id] !== 'wrong' && player(id)) || null : null; }
+const responder = () => respOf(cur && cur.buzz);
+
+async function startPeer() {
+  if (!HOSTED || isScreen || peer) return;
+  try { if (!window.Peer) await loadScript(LIB_PEER); } catch (e) { toast('Не загрузилась библиотека для телефонов: проверьте интернет'); setTimeout(startPeer, 8000); return; }
+  if (peer) return;
+  peer = new window.Peer(ROOM_PREFIX + roomCode(), PEER_OPTS);
+  peer.on('open', () => { peerReady = true; renderPhoneChip(); });
+  peer.on('connection', conn => setupConn(conn));
+  peer.on('disconnected', () => { peerReady = false; renderPhoneChip(); setTimeout(() => { try { if (peer && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 2000); });
+  peer.on('error', err => {
+    peerReady = false; renderPhoneChip();
+    const t = err && err.type;
+    if (t === 'unavailable-id' || t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') {
+      if (t === 'unavailable-id') toast('Комната ещё занята прошлым окном. Пробую снова…');
+      try { peer.destroy(); } catch (e) {}
+      peer = null; setTimeout(startPeer, 4000);
+    }
+  });
+}
+function restartPeer() { try { if (peer) peer.destroy(); } catch (e) {} peer = null; peerReady = false; phones.clear(); startPeer(); }
+const sendTo = (ph, m) => { try { if (ph.conn.open) ph.conn.send(m); } catch (e) {} };
+const welcomeMsg = () => ({type: 'welcome', title: state.title.trim() || 'Викторина', players: state.players.map(p => ({id: p.id, name: p.name, color: p.color}))});
+const pingPhone = ph => sendTo(ph, {type: 'ping', t0: performance.now()});
+function setupConn(conn) {
+  const ph = {conn, pid: null, samples: [], offset: 0};
+  phones.set(conn.connectionId || conn.peer + Math.random(), ph);
+  const key = [...phones.keys()].pop();
+  conn.on('open', () => { sendTo(ph, welcomeMsg()); [0, 250, 600, 1100].forEach(ms => setTimeout(() => pingPhone(ph), ms)); });
+  conn.on('data', m => onPhoneMsg(ph, m));
+  conn.on('close', () => { phones.delete(key); renderPhoneChip(); refreshJoin(); });
+  conn.on('error', () => {});
+}
+setInterval(() => phones.forEach(pingPhone), 3000);
+function newPlayer(name) {
+  const usedColors = new Set(state.players.map(p => p.color));
+  return {id: uid(), name, score: 0, color: COLORS.find(c => !usedColors.has(c)) || COLORS[state.players.length % COLORS.length]};
+}
+function onPhoneMsg(ph, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.type === 'pong') {
+    const rtt = performance.now() - m.t0;
+    ph.samples.push({rtt, off: m.tp - (m.t0 + rtt / 2)});
+    if (ph.samples.length > 12) ph.samples.shift();
+    const best = ph.samples.reduce((a, b) => (a.rtt <= b.rtt ? a : b));
+    ph.offset = best.off;
+    return;
+  }
+  if (m.type === 'hello') { sendTo(ph, welcomeMsg()); return; }
+  if (m.type === 'join') {
+    let p = m.pid ? player(m.pid) : null;
+    if (!p) {
+      const name = String(m.name || '').trim().slice(0, 30);
+      if (!name) return;
+      p = state.players.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
+      if (!p) { p = newPlayer(name); state.players.push(p); }
+    }
+    ph.pid = p.id;
+    sendTo(ph, {type: 'joined', pid: p.id, name: p.name, color: p.color});
+    save(); render(); refreshJoin();
+    return;
+  }
+  if (m.type === 'buzz') onBuzz(ph, Number(m.t));
+}
+function phaseFor(pid) {
+  const p = pid ? player(pid) : null;
+  if (!p) return {phase: 'join'};
+  const base = {name: p.name, color: p.color, score: p.score};
+  const bz = view === 'question' && cur ? cur.buzz : null;
+  if (!bz) return {...base, phase: 'idle'};
+  const r = respOf(bz);
+  if (r === pid) return {...base, phase: bz.marks[pid] === 'right' ? 'right' : 'you'};
+  if (bz.marks[pid] === 'wrong') return {...base, phase: 'out'};
+  if (r) return {...base, phase: 'other', who: player(r).name};
+  if (bz.armed) return {...base, phase: 'armed'};
+  if (bz.armAt) return {...base, phase: 'count', armIn: Math.max(0, bz.armAt - Date.now())};
+  return {...base, phase: 'wait'};
+}
+function pushPhoneStates() { if (!HOSTED || isScreen) return; phones.forEach(ph => sendTo(ph, {type: 'state', ...phaseFor(ph.pid)})); }
+let armTimer = null;
+function scheduleArm() {
+  clearTimeout(armTimer);
+  const bz = cur && cur.buzz;
+  if (!bz || bz.armed || !bz.armAt || respOf(bz)) return;
+  const wait = bz.armAt - Date.now();
+  if (wait <= 0) { bz.armed = true; render(); return; }
+  armTimer = setTimeout(scheduleArm, Math.min(wait, 1000));
+}
+function armButtons(at) { const bz = cur && cur.buzz; if (!bz) return; bz.armAt = at; bz.armed = false; scheduleArm(); render(); }
+let collect = null;
+function onBuzz(ph, tPhone) {
+  const bz = cur && cur.buzz;
+  if (!bz || !bz.armed || !ph.pid || view !== 'question' || respOf(bz)) return;
+  if (bz.marks[ph.pid] || bz.order.includes(ph.pid)) return;
+  const tc = Number.isFinite(tPhone) ? tPhone - ph.offset : performance.now();
+  if (!collect) collect = {list: [], timer: setTimeout(resolveBuzz, BZ_WINDOW)};
+  if (!collect.list.some(x => x.pid === ph.pid)) collect.list.push({pid: ph.pid, tc});
+}
+function resolveBuzz() {
+  const bz = cur && cur.buzz;
+  const list = collect ? collect.list : [];
+  collect = null;
+  if (!bz) return;
+  list.sort((a, b) => a.tc - b.tc).forEach(x => { if (!bz.order.includes(x.pid)) bz.order.push(x.pid); });
+  bz.armed = false;
+  sfx.buzz(); render();
+}
+function stopBuzz() { clearTimeout(armTimer); if (collect) { clearTimeout(collect.timer); collect = null; } }
+const fmtLeft = ms => { const s = Math.ceil(Math.max(0, ms) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// обратный отсчёт до открытия кнопок обновляется сам, без перерисовки
+setInterval(() => document.querySelectorAll('[data-arm-at]').forEach(el => { el.textContent = fmtLeft(Number(el.dataset.armAt) - Date.now()); }), 250);
+function connectedPhones() { return [...phones.values()].filter(ph => ph.conn.open && ph.pid && player(ph.pid)); }
+function renderPhoneChip() {
+  const el = $('#phoneState'); if (!el) return;
+  if (!HOSTED || isScreen || !buzzOn()) { el.hidden = true; return; }
+  el.hidden = false;
+  const n = connectedPhones().length;
+  el.classList.toggle('off', !peerReady);
+  el.innerHTML = `<span class="dot"></span>${peerReady ? `Телефонов: ${n}` : 'Телефоны: подключаюсь…'}`;
+  if (modal === 'phones') renderPhonesModalBody();
+}
+function joinedNames() { return connectedPhones().map(ph => player(ph.pid)).filter((p, i, a) => a.indexOf(p) === i).map(p => ({name: p.name, color: p.color})); }
+function refreshJoin() {
+  renderPhoneChip();
+  if (overlay && overlay.kind === 'join') { overlay = {kind: 'join', url: joinUrl(), code: roomCode(), names: joinedNames()}; broadcast(); }
+}
+function openPhones() {
+  modal = 'phones';
+  showModal(`<h2>Подключение телефонов</h2><div id="phonesBody"></div>
+    <div class="mfoot">
+      <button type="button" class="btn" data-action="new-room">Новый код комнаты</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-action="join-screen">${overlay && overlay.kind === 'join' ? 'Убрать QR с экрана гостей' : 'Показать QR на экране гостей'}</button>
+      <button type="button" class="btn primary" data-action="modal-close">Готово</button>
+    </div>`, 'wide');
+  renderPhonesModalBody();
+  if (!window.qrcode) loadScript(LIB_QR).then(renderPhonesModalBody).catch(() => {});
+}
+function renderPhonesModalBody() {
+  const box = $('#phonesBody'); if (!box) return;
+  const url = joinUrl();
+  const names = joinedNames();
+  box.innerHTML = `<div class="join-grid">
+    <div class="qr">${qrSvg(url) || '<p class="hint">QR-код загружается…</p>'}</div>
+    <div class="join-info">
+      <p class="sub">Гости сканируют QR-код или открывают ссылку и вводят код комнаты.</p>
+      <div class="room-code">${esc(roomCode())}</div>
+      <p class="join-url">${esc(url)}</p>
+      <p class="sub">${peerReady ? 'Комната открыта' : 'Подключаюсь к серверу соединений…'} · подключено: ${names.length}</p>
+      <div class="join-names">${names.map(p => `<span class="jn" style="--pc:${p.color}">${esc(p.name)}</span>`).join('') || '<span class="hint">Пока никого</span>'}</div>
+    </div>
+  </div>`;
+}
+
+/* ---------- отрисовка ---------- */
+function render() {
+  if (isScreen) { renderScreen(); return; }
+  renderTop();
+  const main = $('#main');
+  main.classList.toggle('scroll', view === 'editor');
+  $('#scores').hidden = view === 'editor';
+  if (view === 'editor') renderEditor();
+  else if (view === 'question') renderControlQuestion();
+  else renderBoard();
+  if (view !== 'editor') renderScores();
+  renderLink();
+  renderPhoneChip();
+  pushPhoneStates();
+  broadcast();
+}
+
+function renderTop() {
+  $('#gameTitle').textContent = state.title.trim() || 'Викторина';
+  const th = gameThemes();
+  const all = th.reduce((n, t) => n + t.questions.length, 0);
+  const used = th.reduce((n, t) => n + t.questions.filter(q => q.used).length, 0);
+  const rn = curRound() ? curRound().name : '';
+  $('#progress').textContent = (state.rounds.length > 1 ? rn + (all ? ' · ' : '') : '') + (all ? `сыграно ${used} из ${all}` : '');
+  $('#mainTools').hidden = isScreen;
+  $('#screenTools').hidden = !isScreen;
+  if (isScreen) {
+    const on = Date.now() - lastSync < 6000;
+    const sl = $('#screenLink');
+    sl.classList.toggle('off', !on);
+    sl.innerHTML = `<span class="dot"></span>${on ? 'Пульт ведущего подключён' : 'Нет связи с пультом ведущего'}`;
+    return;
+  }
+  const eb = $('#editorBtn');
+  eb.textContent = view === 'editor' ? 'К игре' : 'Редактор';
+  eb.disabled = view === 'question';
+  eb.title = view === 'question' ? 'Сначала закройте вопрос' : '';
+}
+
+function boardHtml(readonly, anim = '', justUsedId = null) {
+  const th = gameThemes();
+  const cols = Math.max(1, ...th.map(t => t.questions.length));
+  let html = `<div class="board${readonly ? ' readonly' : ''}${anim ? ' ' + anim : ''}" style="--cols:${cols};--rows:${th.length}">`;
+  th.forEach((t, ri) => {
+    html += `<div class="theme-cell" style="--i:${ri * (cols + 1)}">${esc(t.name) || '&nbsp;'}</div>`;
+    for (let i = 0; i < cols; i++) {
+      const q = t.questions[i];
+      const n = ri * (cols + 1) + i + 1 + ri * 2;
+      if (!q) { html += `<div class="cell empty"></div>`; continue; }
+      const cls = `cell${q.used ? ' used' : ''}${q.id === justUsedId ? ' just-used' : ''}`;
+      html += readonly
+        ? `<div class="${cls}" style="--i:${n}"><span class="v">${q.points}</span>${q.special && !q.used ? `<span class="sp-star" title="${esc(q.specialName)}">★</span>` : ''}</div>`
+        : `<button type="button" class="${cls}" style="--i:${n}" data-action="open-q" data-tid="${t.id}" data-qid="${q.id}" aria-label="${esc(t.name)}, ${q.points}${q.used ? ', сыгран' : ''}"><span class="v">${q.points}</span></button>`;
+    }
+  });
+  return html + '</div>';
+}
+/* ---------- анимации ---------- */
+const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+let lastKind = '';        // что последним показывалось в основной области
+let justUsed = null;      // только что сыгранный вопрос: его клетка перевернётся
+let zoomFrom = null;      // откуда «вылетает» вопрос (прямоугольник клетки)
+let lastRevealed = false;
+function boardAnim(key) {
+  const anim = lastKind.startsWith('q:') ? 'return' : (lastKind !== key ? 'enter' : '');
+  lastKind = key;
+  return anim;
+}
+const shownScores = new Map();
+function animateScores(box) {
+  state.players.forEach(p => {
+    const prev = shownScores.has(p.id) ? shownScores.get(p.id) : p.score;
+    shownScores.set(p.id, p.score);
+    if (prev === p.score) return;
+    const card = box.querySelector(`.pcard[data-pid="${p.id}"]`); if (!card) return;
+    const num = card.querySelector('.pscore');
+    const diff = p.score - prev;
+    if (reducedMotion()) { num.textContent = fmt(p.score); return; }
+    card.classList.add(diff > 0 ? 'gain' : 'loss');
+    const badge = document.createElement('span');
+    badge.className = 'delta ' + (diff > 0 ? 'plus' : 'minus');
+    badge.textContent = (diff > 0 ? '+' : '−') + Math.abs(diff).toLocaleString('ru-RU');
+    card.appendChild(badge);
+    const t0 = performance.now(), dur = 1000;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      const v = Math.round(prev + diff * e);
+      num.textContent = fmt(v);
+      num.classList.toggle('neg', v < 0);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function renderBoard() {
+  const main = $('#main');
+  if (!gameThemes().length) {
+    main.innerHTML = `<div class="board-empty"><p>В этом раунде пока нет вопросов.</p><button type="button" class="btn primary big" data-action="toggle-editor">Открыть редактор</button></div>`;
+    return;
+  }
+  const anim = boardAnim('board:' + state.round);
+  main.innerHTML = boardHtml(false, anim, justUsed);
+  justUsed = null;
+}
+
+function flipFromCell(el) {
+  if (zoomFrom && el && el.animate && !reducedMotion()) {
+    const to = el.getBoundingClientRect(), f = zoomFrom;
+    el.animate([
+      {transformOrigin: '0 0', transform: `translate(${f.left - to.left}px, ${f.top - to.top}px) scale(${f.width / to.width}, ${f.height / to.height})`, borderRadius: '30px', opacity: .7},
+      {transformOrigin: '0 0', transform: 'none', borderRadius: '14px', opacity: 1}
+    ], {duration: 620, easing: 'cubic-bezier(.2,.85,.2,1)'});
+  }
+  zoomFrom = null;
+}
+// название особого вопроса: слова не рвутся, буквы прилетают по очереди
+function specialNameHtml(name) {
+  let i = 0;
+  return name.trim().split(/\s+/).map(w => `<span class="w">${Array.from(w).map(ch => `<span class="ch" style="--i:${i++}">${esc(ch)}</span>`).join('')}</span>`).join(' ');
+}
+function renderIntro(t, q) {
+  const first = lastKind !== 'qi:' + q.id;
+  lastKind = 'qi:' + q.id;
+  const name = q.specialName.trim() || 'Особый вопрос';
+  $('#main').innerHTML = `<section class="qview special-intro${first ? ' play' : ''}" aria-live="polite">
+    <div class="sp-wrap">
+      <div class="sp-kicker">✦ Особый вопрос ✦</div>
+      <div class="sp-name">${specialNameHtml(name)}</div>
+      <div class="sp-meta">${esc(t.name)} · <b>${q.points}</b></div>
+    </div>
+  </section>`;
+  if (first) flipFromCell($('.qview'));
+}
+
+/* ---------- плеер звука и видео: живёт, пока открыт вопрос, и не прерывается при «Показать ответ» ---------- */
+let liveMedia = null;   // {id, node}
+const ICON_PLAY = '<path fill="currentColor" d="M8 5v14l11-7z"/>';
+const ICON_PAUSE = '<path fill="currentColor" d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+let mstatT = 0;
+function throttledMstat() { const n = Date.now(); if (n - mstatT > 450) { mstatT = n; sendMstat(); } }
+function stopMedia() {
+  if (!liveMedia) return;
+  try { liveMedia.node._media.pause(); } catch (e) {}
+  liveMedia = null;
+}
+function mediaNodeFor(q) {
+  if (liveMedia && liveMedia.id === q.media) return liveMedia.node;
+  stopMedia();
+  const url = imgUrl(q.media);
+  if (!url) return null;
+  let node;
+  if (q.mediaKind === 'audio') {
+    node = document.createElement('div');
+    node.className = 'aplayer appear';
+    node.innerHTML = `<button type="button" class="aplay" aria-label="Играть"><svg viewBox="0 0 24 24">${ICON_PLAY}</svg></button>
+      <div class="eq" aria-hidden="true">${Array.from({length: 14}, (_, k) => `<i style="--k:${k}"></i>`).join('')}</div>
+      <div class="abar" title="Перемотать"><span></span></div>
+      <div class="atime">0:00</div>`;
+    const a = new Audio(url);
+    a.preload = 'auto';
+    const btn = node.querySelector('.aplay'), bar = node.querySelector('.abar span'), tm = node.querySelector('.atime');
+    const ft = s => Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
+    const upd = () => { bar.style.width = (a.duration ? a.currentTime / a.duration * 100 : 0) + '%'; tm.textContent = `${ft(a.currentTime)} / ${ft(a.duration)}`; };
+    a.addEventListener('timeupdate', () => { upd(); throttledMstat(); });
+    a.addEventListener('loadedmetadata', upd);
+    ['play', 'pause', 'ended', 'loadedmetadata'].forEach(ev => a.addEventListener(ev, () => setTimeout(() => sendMstat(), 0)));
+    a.addEventListener('play', () => { node.classList.add('playing'); btn.querySelector('svg').innerHTML = ICON_PAUSE; btn.setAttribute('aria-label', 'Пауза'); });
+    a.addEventListener('pause', () => { node.classList.remove('playing'); btn.querySelector('svg').innerHTML = ICON_PLAY; btn.setAttribute('aria-label', 'Играть'); });
+    a.addEventListener('ended', () => { a.currentTime = 0; upd(); });
+    btn.addEventListener('click', () => { if (a.paused) a.play().catch(() => toast('Браузер не дал включить звук: нажмите ещё раз')); else a.pause(); });
+    node.querySelector('.abar').addEventListener('click', ev => {
+      const r = ev.currentTarget.getBoundingClientRect();
+      if (a.duration) { a.currentTime = (ev.clientX - r.left) / r.width * a.duration; upd(); }
+    });
+    node._media = a;
+  } else {
+    node = document.createElement('video');
+    node.className = 'qmedia appear';
+    node.src = url; node.controls = true; node.playsInline = true; node.preload = 'auto';
+    node._media = node;
+    ['play', 'pause', 'ended', 'loadedmetadata'].forEach(ev => node.addEventListener(ev, () => setTimeout(() => sendMstat(), 0)));
+    node.addEventListener('timeupdate', () => throttledMstat());
+  }
+  liveMedia = {id: q.media, node};
+  return node;
+}
+
+function optsHtml(q, revealed, host) {
+  return `<div class="opts">${q.opts.map((id, k) => {
+    const url = imgUrl(id);
+    const cls = revealed && q.correct >= 0 ? (k === q.correct ? ' win' : ' lose') : '';
+    const img = url ? `<img src="${url}" alt="Вариант ${OPT_LABELS[k]}"${host ? ` data-action="zoom-img" data-zid="${id}" role="button" tabindex="0" title="Увеличить у гостей"` : ''}>` : '<span>нет картинки</span>';
+    const zoomed = host && cur && cur.zoom === id ? ' zoomed' : '';
+    return `<figure class="opt${url ? '' : ' empty'}${cls}${zoomed}" style="--k:${k}"><span class="lbl">${OPT_LABELS[k]}</span>${img}</figure>`;
+  }).join('')}</div>`;
+}
+
+function renderQuestion() {
+  const {t, q} = findQ(cur.tid, cur.qid);
+  if (!q) { cur = null; view = 'board'; render(); return; }
+  if (cur.intro && q.special) { renderIntro(t, q); return; }
+  const url = imgUrl(q.img);
+  const qPic = q.imgFor !== 'a' ? url : '';
+  const aPic = q.imgFor === 'a' && cur.revealed ? url : '';
+  const opts = hasOpts(q);
+  const mediaOn = !!q.media && (q.mediaFor !== 'a' || cur.revealed);
+  if (!mediaOn) stopMedia();
+  const opening = lastKind !== 'q:' + q.id;
+  if (opening) lastRevealed = false;
+  const appear = cur.revealed && !lastRevealed;
+  lastRevealed = cur.revealed;
+  lastKind = 'q:' + q.id;
+  const picTag = (src, alt, extra = '') => `<img class="qpic${extra}" src="${src}" alt="${alt}">`;
+  const vis = qPic || aPic || opts || mediaOn;
+  const slot = '<div class="media-slot"></div>';
+  const answerText = q.a.trim() ? esc(q.a) : (opts || aPic || (mediaOn && q.mediaFor === 'a') ? '' : '—');
+  $('#main').innerHTML = `<section class="qview${opening ? ' opening' : ''}" aria-live="polite">
+    ${opening && !reducedMotion() ? `<div class="zoom-val" aria-hidden="true">${q.points}</div>` : ''}
+    <div class="qmeta"><div class="qtheme">${esc(t.name)}<b>${q.points}</b></div>${q.special ? `<span class="sp-chip">★ ${esc(q.specialName.trim() || 'Особый вопрос')}</span>` : ''}</div>
+    <div class="qbody${vis ? ' vis' : ''}">
+      ${qPic && !opts ? picTag(qPic, 'Картинка к вопросу') : ''}
+      ${mediaOn && q.mediaFor !== 'a' ? slot : ''}
+      ${q.q.trim() ? `<div class="qtext">${esc(q.q)}</div>` : (vis ? '' : '<div class="qtext"><span class="hint">Текст вопроса не заполнен</span></div>')}
+      ${opts ? optsHtml(q, cur.revealed, false) : ''}
+      ${cur.revealed && answerText ? `<div class="qanswer${appear ? ' appear' : ''}"><small>Ответ</small>${answerText}</div>` : ''}
+      ${aPic && !opts ? picTag(aPic, 'Картинка к ответу', appear ? ' appear' : '') : ''}
+      ${mediaOn && q.mediaFor === 'a' ? slot : ''}
+    </div>
+    ${buzzHtml(false)}
+  </section>`;
+  const ms = $('#main .media-slot');
+  if (ms) {
+    const node = mediaNodeFor(q);
+    if (node) ms.replaceWith(node);
+    else ms.outerHTML = '<div class="media-note">Файл звука или видео не найден в этом браузере</div>';
+  }
+  if (opening) flipFromCell($('.qview')); else zoomFrom = null;
+}
+
+function scoresHtml(readonly) {
+  if (!state.players.length) return `<p class="hint">Игроков пока нет. Добавьте их в редакторе.</p>`;
+  return state.players.map(p => {
+    const shown = shownScores.has(p.id) ? shownScores.get(p.id) : p.score;
+    const inner = `<span class="ptop"><span class="pname">${esc(p.name) || 'Без имени'}</span></span>
+      <span class="pscore${shown < 0 ? ' neg' : ''}">${fmt(shown)}</span>`;
+    return readonly
+      ? `<div class="pcard readonly" style="--pc:${p.color}" data-pid="${p.id}">${inner}</div>`
+      : `<button type="button" class="pcard" style="--pc:${p.color}" data-action="adjust" data-pid="${p.id}" title="Изменить счёт">${inner}</button>`;
+  }).join('');
+}
+function renderScores() { const box = $('#scores'); box.innerHTML = scoresHtml(false); animateScores(box); }
+
+
+// полоса «кто отвечает» и отсчёт до открытия кнопок; control = пульт ведущего
+function buzzHtml(control) {
+  const bz = cur && cur.buzz;
+  if (!bz) return '';
+  const r = respOf(bz);
+  const wrong = Object.keys(bz.marks).filter(id => bz.marks[id] === 'wrong' && player(id)).map(id => esc(player(id).name));
+  const queue = bz.order.filter(id => id !== r && bz.marks[id] !== 'wrong' && player(id)).map(id => esc(player(id).name));
+  const side = [queue.length ? `Следом: ${queue.join(', ')}` : '', wrong.length ? `Ошиблись: ${wrong.join(', ')}` : ''].filter(Boolean).join('<br>');
+  if (r) {
+    const p = player(r), right = bz.marks[r] === 'right';
+    const btns = control && !right ? `<div class="bz-btns"><button type="button" class="btn good big" data-action="bz-right">✓ Верно</button><button type="button" class="btn bad big" data-action="bz-wrong">✗ Неверно</button></div>` : '';
+    return `<div class="buzzbar hit" style="--pc:${p.color}"><div><div class="buzzlabel">${right ? 'Верный ответ' : 'Отвечает'}</div><div class="buzzname">${esc(p.name)}</div></div>${side ? `<div class="buzzside">${side}</div>` : ''}${btns}</div>`;
+  }
+  if (cur.intro) return control ? '<div class="bz-line">Кнопки на телефонах откроются после «Показать вопрос гостям»</div>' : '';
+  if (bz.armed) return `<div class="bz-line armed"><span class="bz-go">${control ? 'Кнопки на телефонах открыты' : 'Жмите кнопку!'}</span>${side ? `<span class="bz-side">${side}</span>` : ''}${control && bz.order.length ? '<button type="button" class="btn" data-action="bz-reset">Сбросить кнопки</button>' : ''}</div>`;
+  if (bz.armAt) return `<div class="bz-line"><span>Кнопки откроются через</span><b class="bz-count" data-arm-at="${bz.armAt}">${fmtLeft(bz.armAt - Date.now())}</b>${control ? '<button type="button" class="btn primary" data-action="bz-now">Открыть кнопки сейчас</button>' : ''}${side ? `<span class="bz-side">${side}</span>` : ''}</div>`;
+  return '';
+}
+/* ---------- пульт ведущего: вопрос вместе с ответом и все кнопки ---------- */
+const ft = s => Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
+function updateMstat() {
+  const el = $('#mstat'); if (!el) return;
+  if (!mstat || mstat.missing) { el.textContent = 'Готово к запуску'; return; }
+  el.textContent = `${mstat.playing ? '▶ Играет' : '❚❚ Пауза'} · ${ft(mstat.t)} / ${ft(mstat.dur)}`;
+}
+function renderControlQuestion() {
+  const {t, q} = findQ(cur.tid, cur.qid);
+  if (!q) { cur = null; view = 'board'; render(); return; }
+  const linked = screenLinked();
+  if (linked) stopMedia();   // звук играет у гостей, не здесь
+  const pic = imgUrl(q.img);
+  const forA = q.imgFor === 'a';
+  const opts = hasOpts(q);
+  const opening = lastKind !== 'q:' + q.id;
+  if (opening) mstat = null;
+  lastKind = 'q:' + q.id;
+  const zoomAttr = id => ` data-action="zoom-img" data-zid="${id}" role="button" tabindex="0" title="${linked ? 'Увеличить у гостей' : 'Увеличить'}"`;
+  const picTag = (alt) => `<img class="qpic${cur.zoom === q.img ? ' zoomed' : ''}" src="${pic}" alt="${alt}"${zoomAttr(q.img)}>`;
+  // звук и видео
+  let media = '';
+  const mediaAvail = q.media && (q.mediaFor !== 'a' || cur.revealed);
+  if (q.media) {
+    const kind = q.mediaKind === 'audio' ? '♪ Звук' : '▶ Видео';
+    if (linked) {
+      const dis = mediaAvail ? '' : ' disabled';
+      media = `<div class="mpanel">
+        <span class="mtag">${kind} · ${q.mediaFor === 'a' ? 'в ответе' : 'в вопросе'}</span>
+        <button type="button" class="btn good" data-action="m-play"${dis}>▶ Играть у гостей</button>
+        <button type="button" class="btn" data-action="m-pause"${dis}>❚❚ Пауза</button>
+        <button type="button" class="btn" data-action="m-restart"${dis}>⟲ С начала</button>
+        <span class="mstat" id="mstat">${mediaAvail ? '' : 'Появится у гостей после «Показать ответ гостям»'}</span>
+      </div>`;
+    } else if (mediaAvail) media = '<div class="media-slot"></div>';
+    else media = `<div class="media-note">${kind} появится после «Показать ответ»</div>`;
+  }
+  const correctTxt = opts && q.correct >= 0 ? `Верный вариант: ${OPT_LABELS[q.correct]}` : '';
+  const ans = [esc(q.a.trim()), correctTxt].filter(Boolean).join(' · ') || '—';
+  const vis = (pic && !opts) || opts || (media && !linked && mediaAvail);
+  const intro = cur.intro && q.special;
+  $('#main').innerHTML = `<section class="qview control${opening ? ' opening' : ''}">
+    ${opening && !reducedMotion() ? `<div class="zoom-val" aria-hidden="true">${q.points}</div>` : ''}
+    ${q.special ? `<div class="sp-banner${intro ? ' live' : ''}"><span class="sp-banner-name">★ ${esc(q.specialName.trim() || 'Особый вопрос')}</span>${intro ? '<span>У гостей сейчас заставка.</span><button type="button" class="btn primary" data-action="sp-continue">Показать вопрос гостям</button>' : ''}</div>` : ''}
+    <div class="qmeta"><div class="qtheme">${esc(t.name)}<b>${q.points}</b></div>
+      <span class="armed${cur.revealed ? ' on' : ''}"><span class="dot"></span>${cur.revealed ? 'Гости видят ответ' : 'Гости ответ не видят'}</span></div>
+    <div class="qbody host-body${vis ? ' vis' : ''}">
+      ${pic && !forA && !opts ? picTag('Картинка к вопросу') : ''}
+      <div class="qtext">${q.q.trim() ? esc(q.q) : '<span class="hint">Вопрос без текста</span>'}</div>
+      ${media}
+      ${opts ? optsHtml(q, true, true) : ''}
+      <div class="qanswer host-answer"><small>Ответ${pic && forA && !opts ? ' · картинка ниже появится у гостей вместе с ответом' : ''}</small>${ans}</div>
+      ${pic && forA && !opts ? picTag('Картинка к ответу') : ''}
+    </div>
+    ${cur.zoom ? '<div class="zoom-note">Картинка увеличена у гостей. Кликните по ней ещё раз, чтобы убрать.</div>' : ''}
+    ${buzzHtml(true)}
+    <div class="hostbar">
+      <button type="button" class="btn big" data-action="reveal">${cur.revealed ? 'Скрыть ответ у гостей' : 'Показать ответ гостям'}</button>
+      <button type="button" class="btn big primary" data-action="close-q">Закрыть вопрос</button>
+    </div>
+  </section>`;
+  const ms = $('#main .media-slot');
+  if (ms) {
+    const node = mediaNodeFor(q);
+    if (node) ms.replaceWith(node);
+    else ms.outerHTML = '<div class="media-note">Файл звука или видео не найден в этом браузере</div>';
+  }
+  updateMstat();
+  if (opening) flipFromCell($('.qview')); else zoomFrom = null;
+}
+
+/* ---------- экран гостей ---------- */
+function renderScreen() {
+  document.body.classList.add('screen');
+  renderTop();
+  const main = $('#main');
+  main.classList.remove('scroll');
+  $('#scores').hidden = false;
+  if (!lastSync && !state) { main.innerHTML = `<div class="board-empty"><p>Ждём пульт ведущего…</p></div>`; return; }
+  if (view === 'question' && cur && findQ(cur.tid, cur.qid).q) renderQuestion();
+  else if (gameThemes().length) { stopMedia(); renderBoard(); }
+  else main.innerHTML = `<div class="board-empty"><p>Ждём пульт ведущего…</p></div>`;
+  const box = $('#scores'); box.innerHTML = scoresHtml(true); animateScores(box);
+  renderOverlay();
+}
+let shownOverlay = '';
+function renderOverlay() {
+  if (!isScreen) return;
+  let key = '', html = '', cls = 'wide';
+  if (overlay && overlay.kind === 'round') {
+    key = 'round:' + overlay.round + ':' + overlay.title;
+    html = `<h2 class="celebrate-title">${esc(overlay.title)}</h2><ol class="results">${standingsHtml()}</ol>`;
+  } else if (overlay && overlay.kind === 'results') {
+    key = 'results';
+    html = `<h2 class="celebrate-title">Итоги</h2><ol class="results">${standingsHtml()}</ol>`;
+  } else if (overlay && overlay.kind === 'join') {
+    key = 'join:' + overlay.url + ':' + (window.qrcode ? 1 : 0) + ':' + overlay.names.map(n => n.name).join('|');
+    cls = 'wide join';
+    html = `<h2 class="celebrate-title">Подключайтесь!</h2><div class="join-grid">
+      <div class="qr">${qrSvg(overlay.url) || ''}</div>
+      <div class="join-info"><p class="sub">Отсканируйте QR-код телефоном или откройте ссылку и введите код комнаты</p>
+        <div class="room-code">${esc(overlay.code)}</div><p class="join-url">${esc(overlay.url)}</p>
+        <div class="join-names">${overlay.names.map(p => `<span class="jn" style="--pc:${p.color}">${esc(p.name)}</span>`).join('') || '<span class="hint">Ждём игроков…</span>'}</div></div></div>`;
+  } else if (view === 'question' && cur && cur.zoom && imgUrl(cur.zoom)) {
+    key = 'zoom:' + cur.zoom;
+    html = `<img src="${imgUrl(cur.zoom)}" alt="Картинка">`; cls = 'lightbox';
+  }
+  if (key === shownOverlay) return;
+  shownOverlay = key;
+  if (!key) { closeModal(); return; }
+  showModal(html, cls);
+  modal = 'overlay';
+  if (overlay && overlay.kind === 'round') { $('#modalRoot').classList.add('celebrate'); startFireworks(); sfx.fanfare(); }
+}
+
+function extrasHtml(t, q) {
+  const ids = `data-tid="${t.id}" data-qid="${q.id}"`;
+  const media = q.media
+    ? `<span class="mtag">${q.mediaKind === 'audio' ? '♪ Звук' : '▶ Видео'}</span>
+       <div class="imgfor inline" role="group" aria-label="Когда включать">
+         <button type="button" aria-pressed="${q.mediaFor !== 'a'}" data-action="media-for" data-v="q" ${ids}>В вопросе</button>
+         <button type="button" aria-pressed="${q.mediaFor === 'a'}" data-action="media-for" data-v="a" ${ids}>В ответе</button>
+       </div>
+       <button type="button" class="mini" data-action="pick-media" ${ids}>Заменить</button>
+       <button type="button" class="mini" data-action="del-media" ${ids}>Убрать</button>`
+    : `<button type="button" class="btn xbtn" data-action="pick-media" ${ids}>+ Звук или видео</button>`;
+  const slots = q.optsOn ? `<div class="opt-ed">${q.opts.map((id, k) => {
+    const u = imgUrl(id);
+    return `<div class="oslot${q.correct === k ? ' ok' : ''}">
+      <span class="lbl-ed">${OPT_LABELS[k]}</span>
+      ${u ? `<button type="button" class="thumb" data-action="pick-opt" data-i="${k}" ${ids} title="Заменить"><img src="${u}" alt="Вариант ${OPT_LABELS[k]}"></button>`
+          : `<button type="button" class="btn imgbtn" data-action="pick-opt" data-i="${k}" ${ids}>+</button>`}
+      <label for="qc-${q.id}-${k}"><input type="radio" name="qc-${q.id}" id="qc-${q.id}-${k}" data-correct="${k}" ${ids}${q.correct === k ? ' checked' : ''}> Верный</label>
+      ${u ? `<button type="button" class="mini" data-action="del-opt" data-i="${k}" ${ids}>Убрать</button>` : ''}
+    </div>`;
+  }).join('')}</div>` : '';
+  return `<div class="q-extra">
+    <div class="xbox">${media}</div>
+    <div class="xbox"><label class="opt-check${q.optsOn ? ' on' : ''}" for="qo-${q.id}"><input type="checkbox" id="qo-${q.id}" data-opts="1" ${ids}${q.optsOn ? ' checked' : ''}> 4 картинки-варианта</label></div>
+    ${slots}
+  </div>`;
+}
+
+function renderEditor() {
+  lastKind = 'editor';
+  const s = state.settings;
+  const er = edRound();
+  editRound = state.rounds.indexOf(er);
+  const totalQ = editThemes().reduce((n, t) => n + t.questions.length, 0);
+  const players = state.players.map(p => `
+    <div class="prow" data-row="${p.id}" style="--pc:${p.color}">
+      <span class="swatch"></span>
+      <input type="text" id="pname-${p.id}" value="${esc(p.name)}" data-pid="${p.id}" data-pfield="name" aria-label="Имя игрока" placeholder="Имя или команда">
+      <button type="button" class="icon-btn" data-action="del-player" data-pid="${p.id}" aria-label="Удалить игрока">✕</button>
+    </div>`).join('');
+
+  const themes = editThemes().map((t, ti) => `
+    <div class="theme-ed">
+      <div class="theme-head">
+        <span class="tnum">${ti + 1}</span>
+        <input type="text" id="tname-${t.id}" value="${esc(t.name)}" data-tid="${t.id}" data-tfield="name" aria-label="Название темы" placeholder="Название темы">
+        <button type="button" class="btn" data-action="del-theme" data-tid="${t.id}">Удалить тему</button>
+      </div>
+      ${t.questions.length ? `<div class="q-cols"><span>Баллы</span><span>Вопрос</span><span>Ответ</span><span>Картинка</span><span></span></div>` : ''}
+      ${t.questions.map(q => {
+        const pic = imgUrl(q.img);
+        const imgCell = pic
+          ? `<button type="button" class="thumb" data-action="pick-img" data-tid="${t.id}" data-qid="${q.id}" title="Заменить картинку"><img src="${pic}" alt="Картинка"></button>
+             <div class="imgfor" role="group" aria-label="Где показать картинку">
+               <button type="button" aria-pressed="${q.imgFor !== 'a'}" data-action="img-for" data-v="q" data-tid="${t.id}" data-qid="${q.id}">В вопросе</button>
+               <button type="button" aria-pressed="${q.imgFor === 'a'}" data-action="img-for" data-v="a" data-tid="${t.id}" data-qid="${q.id}">В ответе</button>
+             </div>
+             <button type="button" class="mini" data-action="del-img" data-tid="${t.id}" data-qid="${q.id}">Убрать</button>`
+          : `<button type="button" class="btn imgbtn" data-action="pick-img" data-tid="${t.id}" data-qid="${q.id}">+ Картинка</button>`;
+        return `
+        <div class="q-row${q.used ? ' used' : ''}" data-tid="${t.id}" data-qid="${q.id}">
+          <input type="number" id="qp-${q.id}" value="${q.points}" step="50" data-tid="${t.id}" data-qid="${q.id}" data-field="points" aria-label="Баллы">
+          <div class="qcol">
+            <textarea id="qq-${q.id}" rows="2" data-tid="${t.id}" data-qid="${q.id}" data-field="q" placeholder="Вопрос" aria-label="Вопрос">${esc(q.q)}</textarea>
+            <div class="sp-row${q.special ? ' on' : ''}">
+              <label class="sp-check" for="qs-${q.id}"><input type="checkbox" id="qs-${q.id}" data-sp="1" data-tid="${t.id}" data-qid="${q.id}"${q.special ? ' checked' : ''}> Особый</label>
+              <input type="text" id="qsn-${q.id}" value="${esc(q.specialName)}" data-tid="${t.id}" data-qid="${q.id}" data-field="specialName" placeholder="Название, например «Кот в мешке»" aria-label="Название особого вопроса"${q.special ? '' : ' disabled'}>
+            </div>
+          </div>
+          <textarea id="qa-${q.id}" class="ans" rows="2" data-tid="${t.id}" data-qid="${q.id}" data-field="a" placeholder="Ответ" aria-label="Ответ">${esc(q.a)}</textarea>
+          <div class="qimg">${imgCell}</div>
+          <button type="button" class="icon-btn del" data-action="del-q" data-tid="${t.id}" data-qid="${q.id}" aria-label="Удалить вопрос">✕</button>
+          ${extrasHtml(t, q)}
+        </div>`;
+      }).join('')}
+      <div class="row"><button type="button" class="btn" data-action="add-q" data-tid="${t.id}">+ Вопрос</button></div>
+    </div>`).join('');
+
+  $('#main').innerHTML = `<div class="editor">
+    <div class="ed-col">
+      <section class="card">
+        <h2>Как играть</h2>
+        <ol class="steps">
+          <li><b>Игроки.</b> Добавьте игроков или команды.</li>
+          <li><b>Вопросы.</b> Впишите справа или вставьте из Excel. К вопросу можно добавить картинку, звук, видео или 4 картинки-варианта.</li>
+          <li><b>Экраны.</b> Это окно — ваш пульт с ответами. Для проектора откройте второе окно: кнопка «Экран гостей».</li>
+          <li><b>Вопрос.</b> Кликните клетку здесь (или гости кликнут на своём экране): у гостей откроется вопрос, а у вас вопрос вместе с ответом.</li>
+          <li><b>Баллы.</b> «Закрыть вопрос» → окно начисления.</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Игроки</h2><span class="hint">${state.players.length}</span></div>
+        ${players || '<p class="hint">Пока никого.</p>'}
+        <div class="row"><button type="button" class="btn primary" data-action="add-player">+ Добавить игрока</button></div>
+      </section>
+
+      <section class="card">
+        <h2>Настройки</h2>
+        <label class="field" for="ed-title">Название игры
+          <input type="text" id="ed-title" value="${esc(state.title)}" data-bind="title">
+        </label>
+        <label class="check" for="set-sound"><input type="checkbox" id="set-sound" data-setting="sound"${s.sound ? ' checked' : ''}>
+          <span>Звуки</span></label>
+        ${HOSTED ? `<label class="check" for="set-buzz"><input type="checkbox" id="set-buzz" data-setting="buzz"${s.buzz !== false ? ' checked' : ''}>
+          <span>Кнопки на телефонах<small>Гости подключаются по QR-коду (кнопка «Телефоны» вверху).</small></span></label>
+        <label class="field" for="set-delay">Кнопки открываются через, секунд
+          <input type="number" id="set-delay" min="0" step="5" value="${buzzDelay()}" data-numsetting="buzzDelay"></label>
+        <label class="check" for="set-penalty"><input type="checkbox" id="set-penalty" data-setting="penalty"${s.penalty !== false ? ' checked' : ''}>
+          <span>Минус за неверный ответ<small>В окне начисления ошибившимся сразу выбран минус.</small></span></label>`
+        : '<p class="hint">Кнопки на телефонах работают в версии на своём сайте (например, GitHub Pages), здесь их нет.</p>'}
+        <div class="row"><button type="button" class="btn" data-action="reset-game">Обнулить счёт и открыть все вопросы</button></div>
+      </section>
+
+      <section class="card">
+        <h2>Файл игры</h2>
+        <p class="hint">Вопросы, игроки, картинки, звук и видео одним файлом. Так игру можно перенести на другой компьютер или в другую версию приложения.</p>
+        <div class="row">
+          <button type="button" class="btn primary" data-action="export-game">Сохранить игру в файл</button>
+          <button type="button" class="btn" data-action="import-game">Загрузить из файла</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Вставить из Excel</h2>
+        <p class="hint">Четыре столбца: <b>Тема · Баллы · Вопрос · Ответ</b>. Выделите строки в Excel, скопируйте и вставьте сюда. Вопросы попадут в раунд, открытый справа. Столбец «Баллы» можно не делать: тогда будет 100, 200, 300… Пятый столбец «Особый» необязателен: если в нём есть название, вопрос станет особым. Картинки, звук и видео через Excel не переносятся: добавьте их в списке вопросов. У вопросов с тем же текстом файлы при замене сохранятся.</p>
+        <textarea id="tsvInput" rows="6" placeholder="География&#9;100&#9;Столица Австралии&#9;Канберра"></textarea>
+        <div class="row">
+          <button type="button" class="btn primary" data-action="import-tsv">Заменить вопросы раунда</button>
+          <button type="button" class="btn" data-action="copy-tsv">Скопировать вопросы раунда</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="ed-col">
+      <section class="card">
+        <div class="card-head"><h2>Раунды</h2></div>
+        <div class="rtabs" role="tablist">
+          ${state.rounds.map((r, i) => `<button type="button" role="tab" aria-selected="${i === editRound}" class="rtab${i === editRound ? ' on' : ''}" data-action="edit-round" data-r="${i}">${esc(r.name) || `Раунд ${i + 1}`}${i === state.round ? '<span class="live">в игре</span>' : ''}</button>`).join('')}
+          <button type="button" class="rtab add" data-action="add-round">+ Раунд</button>
+        </div>
+        <div class="round-head">
+          <input type="text" id="rname-${er.id}" value="${esc(er.name)}" data-rid="${er.id}" data-rfield="name" aria-label="Название раунда">
+          ${editRound !== state.round ? `<button type="button" class="btn" data-action="play-round">Играть этот раунд сейчас</button>` : ''}
+          ${state.rounds.length > 1 ? `<button type="button" class="btn" data-action="del-round">Удалить раунд</button>` : ''}
+        </div>
+        <p class="hint">Раунды идут по порядку: когда в раунде сыграны все вопросы, на экране появится итог и кнопка следующего раунда.</p>
+        <div class="card-head"><h2>Темы и вопросы</h2><span class="hint">${esc(er.name)} · тем: ${editThemes().length} · вопросов: ${totalQ}</span></div>
+        <p class="hint">Картинку можно выбрать кнопкой «+ Картинка», перетащить файл на строку вопроса или вставить через Ctrl+V, стоя в поле вопроса. Звук или видео добавьте кнопкой «+ Звук или видео» или перетащите файл на строку. Для вопроса с вариантами отметьте «4 картинки-варианта», загрузите картинки A–D и выберите верную: при «Показать ответ» она загорится зелёным.</p>
+        ${state.sample ? `<div class="banner"><span>Сейчас здесь примерные вопросы. Замените их своими или вставьте из Excel.</span><button type="button" class="btn" data-action="dismiss-sample">Понятно</button></div>` : ''}
+        <div class="themes">${themes || '<p class="hint">Тем пока нет.</p>'}</div>
+        <div class="row"><button type="button" class="btn primary" data-action="add-theme">+ Добавить тему</button></div>
+      </section>
+    </div>
+  </div>`;
+}
+
+/* ---------- окна ---------- */
+function showModal(html, cls = '') {
+  const root = $('#modalRoot');
+  root.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+  root.classList.add('open');
+}
+function closeModal() {
+  const root = $('#modalRoot');
+  stopFireworks();
+  root.classList.remove('open', 'celebrate');
+  root.innerHTML = '';
+  modal = null; award = null; adjustPid = null; confirmCb = null;
+  if (isScreen) shownOverlay = '';
+  else if (overlay && overlay.kind !== 'join') { overlay = null; broadcast(); }
+}
+function confirmBox(title, text, okLabel, cb, danger = false) {
+  modal = 'confirm';
+  showModal(`<h2>${esc(title)}</h2>${text ? `<p class="sub">${esc(text)}</p>` : ''}
+    <div class="mfoot"><button type="button" class="btn" data-action="modal-close">Отмена</button>
+    <button type="button" class="btn ${danger ? 'bad' : 'primary'}" data-action="confirm-ok">${esc(okLabel)}</button></div>`);
+  confirmCb = cb;
+}
+
+function openAward() {
+  const {t, q} = findQ(cur.tid, cur.qid);
+  award = {points: q.points, sel: {}};
+  const marks = (cur.buzz && cur.buzz.marks) || {};
+  state.players.forEach(p => { award.sel[p.id] = marks[p.id] === 'right' ? 1 : (marks[p.id] === 'wrong' && state.settings.penalty ? -1 : 0); });
+  modal = 'award';
+  showModal(`<h2>Кому начислить баллы?</h2>
+    <p class="sub">${esc(t.name)} · ${q.points}</p>
+    <label class="field" for="awardPts">Сколько баллов
+      <input type="number" id="awardPts" value="${q.points}" step="50" min="0" inputmode="numeric">
+    </label>
+    <div class="award-rows" id="awardRows"></div>
+    <div class="mfoot">
+      <button type="button" class="btn" data-action="award-back">Назад к вопросу</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-action="award-none">Никому</button>
+      <button type="button" class="btn primary" data-action="award-apply">Начислить и закрыть</button>
+    </div>`, 'wide');
+  renderAwardRows();
+}
+function renderAwardRows() {
+  const box = $('#awardRows'); if (!box || !award) return;
+  const pts = award.points;
+  box.innerHTML = state.players.map(p => {
+    const v = award.sel[p.id] || 0;
+    const m = cur && cur.buzz ? cur.buzz.marks[p.id] : null;
+    const chip = m === 'right' ? 'ответил верно' : m === 'wrong' ? 'ошибся' : '';
+    return `<div class="arow" style="--pc:${p.color}">
+      <div class="who">${esc(p.name) || 'Без имени'}${chip ? `<span class="chip">${chip}</span>` : ''}</div>
+      <div class="seg" role="group" aria-label="Баллы: ${esc(p.name)}">
+        <button type="button" class="minus" aria-pressed="${v === -1}" data-action="award-set" data-pid="${p.id}" data-v="-1">−${pts}</button>
+        <button type="button" class="zero" aria-pressed="${v === 0}" data-action="award-set" data-pid="${p.id}" data-v="0">0</button>
+        <button type="button" class="plus" aria-pressed="${v === 1}" data-action="award-set" data-pid="${p.id}" data-v="1">+${pts}</button>
+      </div>
+    </div>`;
+  }).join('') || '<p class="hint">Игроков нет. Добавьте их в редакторе.</p>';
+}
+
+function finishQuestion() {
+  stopBuzz();
+  const {q} = findQ(cur.tid, cur.qid);
+  if (q) { q.used = true; justUsed = q.id; }
+  closeModal();
+  stopMedia();
+  const el = $('.qview');
+  const done = () => { cur = null; view = 'board'; save(); render(); };
+  if (el && el.animate && !reducedMotion()) {
+    el.style.pointerEvents = 'none';
+    el.animate([{opacity: 1, transform: 'none', filter: 'blur(0)'}, {opacity: 0, transform: 'scale(.94)', filter: 'blur(8px)'}],
+      {duration: 280, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards'}).onfinish = done;
+  } else done();
+  const r = curRound();
+  // раунд окончен, когда открыты все его вопросы
+  if (r && !roundLeft(r)) {
+    const next = state.round + 1 < state.rounds.length ? state.round + 1 : -1;
+    setTimeout(() => openRoundEnd(next), 900);
+  }
+}
+function standingsHtml() {
+  const sorted = [...state.players].sort((a, b) => b.score - a.score);
+  const top = sorted.length ? sorted[0].score : 0;
+  return sorted.map(p => {
+    const rank = sorted.findIndex(x => x.score === p.score) + 1;
+    return `<li class="${p.score === top ? 'lead' : ''}" style="--pc:${p.color};--i:${sorted.indexOf(p)}"><span class="rank">${rank}</span><span class="rname">${esc(p.name) || 'Без имени'}</span><span class="rscore">${fmt(p.score)}</span></li>`;
+  }).join('');
+}
+function openRoundEnd(next) {
+  modal = 'round';
+  const items = standingsHtml();
+  const title = next >= 0 ? `${esc(curRound().name)} окончен!` : 'Игра окончена!';
+  showModal(`<h2 class="celebrate-title">${title}</h2>
+    ${items ? `<ol class="results">${items}</ol>` : ''}
+    <div class="mfoot">
+      ${next >= 0
+        ? `<button type="button" class="btn" data-action="modal-close">Позже</button>
+           <button type="button" class="btn primary big" data-action="start-round" data-r="${next}">Перейти: ${esc(state.rounds[next].name)}</button>`
+        : `<button type="button" class="btn primary big" data-action="modal-close">Закрыть</button>`}
+    </div>`, 'wide');
+  overlay = {kind: 'round', round: state.round, title: next >= 0 ? `${curRound().name} окончен!` : 'Игра окончена!'};
+  broadcast();
+  if (!screenLinked()) { $('#modalRoot').classList.add('celebrate'); startFireworks(); sfx.fanfare(); }
+}
+
+/* ---------- салют ---------- */
+let fw = null;
+function startFireworks() {
+  stopFireworks();
+  if (reducedMotion()) return;
+  const c = document.createElement('canvas');
+  c.className = 'fireworks';
+  const root = $('#modalRoot'); root.insertBefore(c, root.firstChild);
+  const ctx = c.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  let W = 0, H = 0;
+  const resize = () => { W = c.width = innerWidth * dpr; H = c.height = innerHeight * dpr; };
+  resize(); addEventListener('resize', resize);
+  const cols = ['#f5c84c', '#ff7a59', '#4cc9f0', '#a3e635', '#f472b6', '#a78bfa', '#2dd4bf'];
+  const rockets = [], parts = [];
+  const t0 = performance.now(); let last = 0;
+  const launch = () => rockets.push({
+    x: W * (0.12 + Math.random() * 0.76), y: H, vx: (Math.random() - .5) * 2 * dpr,
+    vy: -(H * 0.012 + Math.random() * H * 0.005), ty: H * (0.12 + Math.random() * 0.38),
+    c: cols[Math.random() * cols.length | 0]
+  });
+  const burst = (x, y, col) => {
+    const n = 70 + (Math.random() * 50 | 0);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (1 + Math.random() * 4.5) * dpr * 1.3;
+      parts.push({x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, decay: .009 + Math.random() * .01, c: Math.random() < .18 ? '#ffffff' : col});
+    }
+    tone(90 + Math.random() * 60, 0, .3, 'triangle', .07);
+  };
+  function frame(now) {
+    if (!fw || fw.c !== c) return;
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    if (now - t0 < 12000 && now - last > 420) { last = now; launch(); if (Math.random() < .45) launch(); }
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      r.x += r.vx; r.y += r.vy; r.vy += H * 0.00012;
+      ctx.fillStyle = r.c; ctx.beginPath(); ctx.arc(r.x, r.y, 2.6 * dpr, 0, 7); ctx.fill();
+      if (r.y <= r.ty || r.vy >= 0) { rockets.splice(i, 1); burst(r.x, r.y, r.c); }
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.x += p.vx; p.y += p.vy; p.vy += .045 * dpr; p.vx *= .985; p.vy *= .985; p.life -= p.decay;
+      if (p.life <= 0) { parts.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, 2.2 * dpr, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (now - t0 < 12000 || rockets.length || parts.length) requestAnimationFrame(frame);
+  }
+  fw = {c, resize};
+  requestAnimationFrame(frame);
+}
+function stopFireworks() {
+  if (!fw) return;
+  removeEventListener('resize', fw.resize);
+  fw.c.remove(); fw = null;
+}
+
+function openAdjust(pid) {
+  adjustPid = pid; modal = 'adjust';
+  showModal(`<h2 id="adjName"></h2>
+    <p class="sub">Сейчас: <b id="adjScore"></b></p>
+    <label class="field" for="adjAmt">Сколько баллов
+      <input type="number" id="adjAmt" value="100" step="50" min="0" inputmode="numeric">
+    </label>
+    <div class="mfoot" style="justify-content:flex-start">
+      <button type="button" class="btn bad" data-action="adj" data-sign="-1">Отнять</button>
+      <button type="button" class="btn good" data-action="adj" data-sign="1">Прибавить</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" data-action="modal-close">Готово</button>
+    </div>`);
+  updateAdjust();
+}
+function updateAdjust() {
+  const p = player(adjustPid); if (!p) return;
+  $('#adjName').textContent = p.name || 'Без имени';
+  $('#adjScore').textContent = fmt(p.score);
+}
+
+function openResults() {
+  modal = 'results';
+  const items = standingsHtml();
+  showModal(`<h2>Итоги</h2>${items ? `<ol class="results">${items}</ol>` : '<p class="sub">Игроков пока нет.</p>'}
+    <div class="mfoot"><button type="button" class="btn" data-action="reset-game">Новая игра</button><button type="button" class="btn primary" data-action="modal-close">Закрыть</button></div>`, 'wide');
+  overlay = {kind: 'results'}; broadcast();
+  if (screenLinked()) $('#modalRoot .modal h2').insertAdjacentHTML('afterend', '<p class="sub">Итоги сейчас показаны и гостям.</p>');
+}
+
+function askReset() {
+  confirmBox('Начать заново?', 'Счёт всех игроков станет 0, все вопросы снова откроются, игра вернётся к первому раунду. Игроки и вопросы останутся.', 'Обнулить', () => {
+    state.players.forEach(p => { p.score = 0; });
+    allThemes().forEach(t => t.questions.forEach(q => { q.used = false; }));
+    state.round = 0;
+    stopMedia();
+    cur = null; if (view === 'question') view = 'board';
+    save(); render(); toast('Новая игра: счёт обнулён');
+  }, true);
+}
+
+let toastT = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/* ---------- Excel ---------- */
+function parseTSV(text) {
+  text = text.replace(/\r\n?/g, '\n');
+  const rows = []; let row = [], cell = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else inQ = false; }
+      else cell += c;
+      continue;
+    }
+    if (c === '"' && cell === '') { inQ = true; continue; }
+    if (c === '\t') { row.push(cell); cell = ''; continue; }
+    if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
+    cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+function parseQuestions(text) {
+  const isNum = s => /^\s*-?\d+(?:[.,]\d+)?\s*$/.test(String(s ?? ''));
+  let data = parseTSV(text);
+  if (data.length && !isNum(data[0][1]) && /^(тема|темы|theme|категория)/i.test((data[0][0] || '').trim())) data = data.slice(1);
+  const withPts = data.some(r => isNum(r[1]));
+  const themes = [], byName = new Map();
+  let lastName = '';
+  for (const r of data) {
+    const name = (r[0] || '').trim() || lastName;
+    if (!name) continue;
+    lastName = name;
+    let pts, q, a, sp;
+    if (withPts) { pts = parseInt(String(r[1] ?? '').trim(), 10); q = (r[2] || '').trim(); a = (r[3] || '').trim(); sp = (r[4] || '').trim(); }
+    else { q = (r[1] || '').trim(); a = (r[2] || '').trim(); sp = (r[3] || '').trim(); }
+    if (!q && !a) continue;
+    let t = byName.get(name);
+    if (!t) { t = {id: uid(), name, questions: []}; byName.set(name, t); themes.push(t); }
+    if (!Number.isFinite(pts)) pts = (t.questions.length + 1) * 100;
+    t.questions.push(normQ({id: uid(), points: pts, q, a, special: !!sp, specialName: sp}));
+  }
+  return themes;
+}
+function toTSV() {
+  const out = s => { s = String(s ?? ''); return /[\t\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const rows = [['Тема', 'Баллы', 'Вопрос', 'Ответ', 'Особый']];
+  editThemes().forEach(t => t.questions.forEach(q => rows.push([t.name, q.points, q.q, q.a, q.special ? (q.specialName.trim() || 'Особый вопрос') : ''])));
+  return rows.map(r => r.map(out).join('\t')).join('\n');
+}
+async function copyText(text, okMsg) {
+  try { await navigator.clipboard.writeText(text); toast(okMsg); }
+  catch (e) {
+    modal = 'copy';
+    showModal(`<h2>Скопируйте вручную</h2><p class="sub">Браузер не дал скопировать автоматически. Текст уже выделен: нажмите Ctrl+C.</p>
+      <textarea id="manualCopy" rows="10" readonly>${esc(text)}</textarea>
+      <div class="mfoot"><button type="button" class="btn primary" data-action="modal-close">Готово</button></div>`, 'wide');
+    const ta = $('#manualCopy'); ta.focus(); ta.select();
+  }
+}
+
+/* ---------- резервная копия: вся игра (вопросы, игроки, картинки, звук, видео) в одном файле ---------- */
+const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+function dataURLToBlob(u) {
+  const i = u.indexOf(',');
+  const mime = (u.slice(0, i).match(/data:([^;,]+)/) || [])[1] || 'application/octet-stream';
+  const bin = atob(u.slice(i + 1));
+  const arr = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+  return new Blob([arr], {type: mime});
+}
+async function exportGame() {
+  toast('Собираю файл…');
+  const files = {};
+  if (idb) for (const id of referencedImages()) {
+    try { const blob = await idbDo('readonly', st => st.get(id)); if (blob) files[id] = await blobToDataURL(blob); } catch (e) {}
+  }
+  const blob = new Blob([JSON.stringify({app: 'quiz-projector', version: 1, state, files})], {type: 'application/json'});
+  const name = (state.title.trim() || 'Викторина').replace(/[\\/:*?"<>|]+/g, '') + '.json';
+  if (HOSTED) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast('Файл игры сохранён');
+    return;
+  }
+  try {
+    const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+    if (!dl) { toast('Здесь браузер не даёт сохранить файл'); return; }
+    await dl.save({filename: name, data: blob});
+    toast('Файл игры сохранён');
+  } catch (e) { toast(e && e.code === 'declined' ? 'Сохранение отменено' : 'Не получилось сохранить файл'); }
+}
+async function importGame(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (e) { toast('Это не файл игры'); return; }
+  if (!data || data.app !== 'quiz-projector' || !data.state || !Array.isArray(data.state.rounds)) { toast('Это не файл игры'); return; }
+  const nQ = data.state.rounds.reduce((n, r) => n + (r.themes || []).reduce((m, t) => m + (t.questions || []).length, 0), 0);
+  confirmBox('Загрузить игру из файла?', `В файле: раундов ${data.state.rounds.length}, вопросов ${nQ}, файлов ${Object.keys(data.files || {}).length}. Текущая игра в этом браузере заменится.`, 'Загрузить', async () => {
+    toast('Загружаю…');
+    for (const [id, url] of Object.entries(data.files || {})) {
+      try {
+        const blob = dataURLToBlob(url);
+        if (idb) await idbDo('readwrite', st => st.put(blob, id));
+        if (imgUrls.has(id)) URL.revokeObjectURL(imgUrls.get(id));
+        imgUrls.set(id, URL.createObjectURL(blob));
+      } catch (e) {}
+    }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(data.state)); } catch (e) {}
+    state = load() || data.state;
+    cur = null; view = 'editor'; editRound = 0;
+    save(); gcImages(); render();
+    toast('Игра загружена');
+  });
+}
+
+/* ---------- действия ---------- */
+function requestFull() {
+  const el = document.documentElement;
+  const fail = () => toast('Браузер не разрешил полный экран. Нажмите F11');
+  try {
+    const isFull = document.fullscreenElement || document.webkitFullscreenElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const ext = document.exitFullscreen || document.webkitExitFullscreen;
+    const p = isFull ? ext.call(document) : (req ? req.call(el) : Promise.reject());
+    Promise.resolve(p).catch(fail);
+  } catch (err) { fail(); }
+}
+function openQuestion(tid, qid) {
+  const {q} = findQ(tid, qid);
+  const intro = !!(q && q.special);
+  stopMedia();
+  if (overlay && overlay.kind === 'join') overlay = null;
+  cur = {tid, qid, revealed: false, intro, zoom: null,
+    buzz: buzzOn() ? {armAt: intro ? null : Date.now() + buzzDelay() * 1000, armed: false, order: [], marks: {}} : null};
+  stopBuzz();
+  mstat = null;
+  view = 'question';
+  if (intro) sfx.special(); else sfx.open();
+  render();
+  scheduleArm();
+}
+function openPicker(target, accept) {
+  pendingPick = target;
+  const inp = $('#imgPicker');
+  inp.accept = accept; inp.value = ''; inp.click();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-action]');
+  if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (isScreen) {
+    // экран гостей: только открыть клетку, развернуть окно или выйти из режима
+    if (d.action === 'open-q') { const {q} = findQ(d.tid, d.qid); if (q && !q.used) send({type: 'cmd', action: 'open-q', tid: d.tid, qid: d.qid}); }
+    else if (d.action === 'start-show') { audio(); $('#startShow').hidden = true; requestFull(); }
+    else if (d.action === 'fullscreen') requestFull();
+    else if (d.action === 'leave-screen') leaveScreen();
+    return;
+  }
+  switch (d.action) {
+    case 'screen-setup': openScreenSetup(); break;
+    case 'become-screen': closeModal(); becomeScreen(); break;
+    case 'm-play': case 'm-pause': case 'm-restart': send({type: 'media', op: d.action.slice(2)}); break;
+    case 'start-round': {
+      state.round = Number(d.r); closeModal(); view = 'board'; save(); render();
+      toast(`${curRound().name}: поехали!`); break;
+    }
+    case 'edit-round': editRound = Number(d.r); renderEditor(); break;
+    case 'add-round': {
+      state.rounds.push(blankRound(state.rounds.length + 1));
+      editRound = state.rounds.length - 1; save(); renderEditor(); break;
+    }
+    case 'del-round': {
+      const r = edRound(); if (state.rounds.length < 2) break;
+      confirmBox(`Удалить «${r.name}»?`, 'Все темы и вопросы этого раунда удалятся.', 'Удалить', () => {
+        const idx = state.rounds.indexOf(r);
+        state.rounds.splice(idx, 1);
+        if (state.round >= state.rounds.length || state.round > idx) state.round = Math.max(0, state.round - (state.round > idx ? 1 : 0));
+        state.round = Math.min(state.round, state.rounds.length - 1);
+        editRound = Math.max(0, idx - 1); save(); gcImages(); render();
+      }, true);
+      break;
+    }
+    case 'play-round': state.round = Math.min(editRound, state.rounds.length - 1); save(); renderEditor(); renderTop(); toast(`Сейчас в игре: ${curRound().name}`); break;
+    case 'fullscreen': requestFull(); break;
+    case 'toggle-editor':
+      if (view === 'question') break;
+      view = view === 'editor' ? 'board' : 'editor';
+      if (view === 'editor') editRound = state.round;
+      render(); break;
+    case 'results': openResults(); break;
+    case 'open-q': {
+      const {q} = findQ(d.tid, d.qid); if (!q) break;
+      zoomFrom = b.getBoundingClientRect();
+      if (q.used) confirmBox('Этот вопрос уже сыгран', 'Открыть его ещё раз?', 'Открыть', () => openQuestion(d.tid, d.qid));
+      else openQuestion(d.tid, d.qid);
+      break;
+    }
+    case 'adjust': openAdjust(d.pid); break;
+    case 'adj': {
+      const p = player(adjustPid); if (!p) break;
+      const amt = Math.abs(parseInt($('#adjAmt').value, 10) || 0);
+      p.score += Number(d.sign) * amt;
+      save(); updateAdjust(); renderScores(); break;
+    }
+    case 'sp-continue': cur.intro = false; sfx.open(); if (cur.buzz && !cur.buzz.armAt) armButtons(Date.now() + buzzDelay() * 1000); else render(); break;
+    case 'bz-now': armButtons(Date.now()); break;
+    case 'bz-right': {
+      const r = responder(); if (!r) break;
+      cur.buzz.marks[r] = 'right'; cur.buzz.armed = false; cur.revealed = true;
+      sfx.right(); render(); openAward(); break;
+    }
+    case 'bz-wrong': {
+      const r = responder(); if (!r) break;
+      cur.buzz.marks[r] = 'wrong';
+      sfx.wrong();
+      if (!responder()) { cur.buzz.armed = true; cur.buzz.armAt = Date.now(); }
+      render(); break;
+    }
+    case 'bz-reset': cur.buzz.order = cur.buzz.order.filter(id => cur.buzz.marks[id]); cur.buzz.armed = true; cur.buzz.armAt = Date.now(); render(); break;
+    case 'phones': startPeer(); openPhones(); break;
+    case 'join-screen': {
+      const showing = overlay && overlay.kind === 'join';
+      closeModal();
+      overlay = showing ? null : {kind: 'join', url: joinUrl(), code: roomCode(), names: joinedNames()};
+      broadcast(); break;
+    }
+    case 'new-room': confirmBox('Сменить код комнаты?', 'Подключённые телефоны отключатся, гостям нужно будет снова отсканировать QR-код.', 'Сменить', () => { state.room = null; roomCode(); save(); restartPeer(); openPhones(); }); break;
+    case 'reveal': {
+      cur.revealed = !cur.revealed;
+      if (!cur.revealed) mstat = null;
+      const {q} = findQ(cur.tid, cur.qid);
+      if (cur.revealed && q && hasOpts(q) && q.correct >= 0) sfx.right();
+      render(); break;
+    }
+    case 'close-q': openAward(); break;
+    case 'award-set':
+      award.sel[d.pid] = Number(d.v); renderAwardRows(); break;
+    case 'award-back':
+      closeModal(); render(); break;
+    case 'award-none':
+      finishQuestion(); break;
+    case 'award-apply': {
+      let any = false;
+      state.players.forEach(p => {
+        const v = award.sel[p.id] || 0;
+        if (v && award.points) { p.score += v * award.points; any = true; }
+      });
+      if (any) sfx.ping();
+      finishQuestion(); break;
+    }
+    case 'modal-close': closeModal(); if (view !== 'editor') renderScores(); break;
+    case 'confirm-ok': { const cb = confirmCb; closeModal(); if (cb) cb(); break; }
+    case 'reset-game': closeModal(); askReset(); break;
+    case 'dismiss-sample': state.sample = false; save(); renderEditor(); break;
+
+    case 'add-player': {
+      const p = newPlayer(`Игрок ${state.players.length + 1}`);
+      state.players.push(p); save(); renderEditor();
+      const inp = $(`#pname-${p.id}`); if (inp) { inp.focus(); inp.select(); }
+      break;
+    }
+    case 'del-player': {
+      const p = player(d.pid); if (!p) break;
+      confirmBox(`Удалить игрока «${p.name || 'Без имени'}»?`, p.score ? `У него ${fmt(p.score)} баллов.` : '', 'Удалить', () => {
+        state.players = state.players.filter(x => x.id !== p.id);
+        save(); render();
+      }, true);
+      break;
+    }
+    case 'add-theme': {
+      const mult = Math.min(editRound, state.rounds.length - 1) + 1;
+      const t = {id: uid(), name: `Тема ${editThemes().length + 1}`, questions: Array.from({length: 8}, (_, i) => newQ((i + 1) * 100 * mult))};
+      editThemes().push(t); state.sample = false; save(); renderEditor();
+      const inp = $(`#tname-${t.id}`); if (inp) { inp.focus(); inp.select(); }
+      break;
+    }
+    case 'del-theme': {
+      const t = findTheme(d.tid); if (!t) break;
+      confirmBox(`Удалить тему «${t.name || 'без названия'}»?`, `Вместе с ней удалятся ${t.questions.length} вопросов.`, 'Удалить', () => {
+        state.rounds.forEach(r => { r.themes = r.themes.filter(x => x.id !== t.id); }); save(); gcImages(); render();
+      }, true);
+      break;
+    }
+    case 'add-q': {
+      const t = findTheme(d.tid); if (!t) break;
+      const last = t.questions[t.questions.length - 1];
+      const q = newQ(last ? last.points + 100 : 100);
+      t.questions.push(q); save(); renderEditor();
+      const ta = $(`#qq-${q.id}`); if (ta) ta.focus();
+      break;
+    }
+    case 'del-q': {
+      const t = findTheme(d.tid); if (!t) break;
+      t.questions = t.questions.filter(x => x.id !== d.qid); save(); gcImages(); renderEditor(); break;
+    }
+    case 'pick-img': openPicker({tid: d.tid, qid: d.qid, slot: 'img'}, 'image/*'); break;
+    case 'pick-media': openPicker({tid: d.tid, qid: d.qid, slot: 'media'}, 'audio/*,video/*'); break;
+    case 'pick-opt': openPicker({tid: d.tid, qid: d.qid, slot: 'opt', i: Number(d.i)}, 'image/*'); break;
+    case 'img-for': {
+      const {q} = findQ(d.tid, d.qid); if (!q) break;
+      q.imgFor = d.v === 'a' ? 'a' : 'q'; save(); renderEditor(); break;
+    }
+    case 'media-for': {
+      const {q} = findQ(d.tid, d.qid); if (!q) break;
+      q.mediaFor = d.v === 'a' ? 'a' : 'q'; save(); renderEditor(); break;
+    }
+    case 'del-img': {
+      const {q} = findQ(d.tid, d.qid); if (!q) break;
+      q.img = null; q.imgFor = 'q'; save(); gcImages(); renderEditor(); break;
+    }
+    case 'del-media': {
+      const {q} = findQ(d.tid, d.qid); if (!q) break;
+      q.media = null; q.mediaFor = 'q'; save(); gcImages(); renderEditor(); break;
+    }
+    case 'del-opt': {
+      const {q} = findQ(d.tid, d.qid); if (!q) break;
+      q.opts[Number(d.i)] = null; save(); gcImages(); renderEditor(); break;
+    }
+    case 'zoom-img': {
+      if (view === 'question' && cur && d.zid && screenLinked()) { cur.zoom = cur.zoom === d.zid ? null : d.zid; render(); break; }
+      const src = b.getAttribute('src'); if (!src) break;
+      modal = 'image';
+      showModal(`<img src="${esc(src)}" alt="Картинка" data-action="modal-close">`, 'lightbox');
+      break;
+    }
+    case 'import-tsv': {
+      const text = $('#tsvInput').value;
+      const themes = parseQuestions(text);
+      if (!themes.length) { toast('Не нашёл вопросов. Нужны столбцы: Тема, Баллы, Вопрос, Ответ'); break; }
+      const n = themes.reduce((s, t) => s + t.questions.length, 0);
+      confirmBox(`Заменить вопросы: ${edRound().name}?`, `Найдено тем: ${themes.length}, вопросов: ${n}. Текущие вопросы этого раунда удалятся, другие раунды не изменятся.`, 'Заменить', () => {
+        // картинки, звук и варианты переезжают к вопросам с тем же текстом (или с той же темой и стоимостью)
+        const byText = new Map(), byKey = new Map();
+        editThemes().forEach(ot => ot.questions.forEach(oq => {
+          if (!oq.img && !oq.media && !oq.optsOn) return;
+          const v = {img: oq.img, imgFor: oq.imgFor, media: oq.media, mediaKind: oq.mediaKind, mediaFor: oq.mediaFor, optsOn: oq.optsOn, opts: [...oq.opts], correct: oq.correct};
+          if (oq.q.trim()) byText.set(oq.q.trim(), v);
+          byKey.set(ot.name.trim() + '|' + oq.points, v);
+        }));
+        themes.forEach(nt => nt.questions.forEach(nq => {
+          const v = byText.get(nq.q.trim()) || byKey.get(nt.name.trim() + '|' + nq.points);
+          if (v) Object.assign(nq, v, {opts: [...v.opts]});
+        }));
+        edRound().themes = themes; state.sample = false; save(); gcImages(); renderEditor(); renderTop();
+        toast(`Загружено: ${themes.length} тем, ${n} вопросов`);
+      });
+      break;
+    }
+    case 'export-game': exportGame(); break;
+    case 'import-game': { const inp = $('#gamePicker'); inp.value = ''; inp.click(); break; }
+    case 'copy-tsv': copyText(toTSV(), 'Скопировано. Вставьте в Excel'); break;
+  }
+  if (b.tagName === 'BUTTON' && view !== 'editor' && document.activeElement === b) b.blur();
+});
+
+document.addEventListener('input', e => {
+  const el = e.target, d = el.dataset;
+  if (el.id === 'awardPts') { if (award) { award.points = Math.max(0, parseInt(el.value, 10) || 0); renderAwardRows(); } return; }
+  if (d.numsetting) { state.settings[d.numsetting] = Math.max(0, parseInt(el.value, 10) || 0); saveSoon(); return; }
+  if (d.bind === 'title') { state.title = el.value; renderTop(); saveSoon(); return; }
+  if (d.pfield) { const p = player(d.pid); if (p) { p.name = el.value; saveSoon(); } return; }
+  if (d.rfield) { const r = state.rounds.find(x => x.id === d.rid); if (r) { r.name = el.value; renderTop(); saveSoon(); } return; }
+  if (d.tfield) { const t = findTheme(d.tid); if (t) { t.name = el.value; saveSoon(); } return; }
+  if (d.field) {
+    const {q} = findQ(d.tid, d.qid); if (!q) return;
+    q[d.field] = d.field === 'points' ? (parseInt(el.value, 10) || 0) : el.value;
+    saveSoon();
+  }
+});
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.sp) {
+    const {q} = findQ(d.tid, d.qid); if (!q) return;
+    q.special = e.target.checked; save(); renderEditor();
+    if (q.special) { const inp = $(`#qsn-${q.id}`); if (inp) inp.focus(); }
+    return;
+  }
+  if (d.opts) {
+    const {q} = findQ(d.tid, d.qid); if (!q) return;
+    q.optsOn = e.target.checked; save(); renderEditor(); return;
+  }
+  if (d.correct !== undefined) {
+    const {q} = findQ(d.tid, d.qid); if (!q) return;
+    q.correct = Number(d.correct); save(); renderEditor(); return;
+  }
+  if (d.setting) { state.settings[d.setting] = e.target.checked; save(); if (d.setting === 'sound' && e.target.checked) sfx.ping(); if (d.setting === 'buzz') { if (e.target.checked) startPeer(); renderPhoneChip(); $('#phonesBtn').hidden = !buzzOn(); } }
+});
+
+/* ---------- клавиатура ---------- */
+window.addEventListener('keydown', e => {
+  if (e.code === 'Escape' && modal && !isScreen) {
+    closeModal(); render();
+  }
+});
+
+/* ---------- загрузка файлов: кнопка, перетаскивание, вставка ---------- */
+$('#imgPicker').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  const t = pendingPick; pendingPick = null;
+  if (f && t) attachFile(t.tid, t.qid, f, t.slot, t.i);
+});
+$('#gamePicker').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) importGame(f); });
+const hasFiles = e => !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+// картинка → в картинку вопроса, звук или видео → в медиа
+const dropFile = (row, f) => attachFile(row.dataset.tid, row.dataset.qid, f, isMedia(f) ? 'media' : 'img');
+document.addEventListener('dragover', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  const row = e.target.closest && e.target.closest('.q-row');
+  document.querySelectorAll('.q-row.dragover').forEach(r => { if (r !== row) r.classList.remove('dragover'); });
+  if (row) { row.classList.add('dragover'); e.dataTransfer.dropEffect = 'copy'; }
+  else e.dataTransfer.dropEffect = 'none';
+});
+document.addEventListener('dragleave', e => {
+  const row = e.target.closest && e.target.closest('.q-row');
+  if (row && !row.contains(e.relatedTarget)) row.classList.remove('dragover');
+});
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  document.querySelectorAll('.q-row.dragover').forEach(r => r.classList.remove('dragover'));
+  const row = e.target.closest && e.target.closest('.q-row');
+  if (!row) { if (view === 'editor') toast('Перетащите файл на строку нужного вопроса'); return; }
+  const f = [...e.dataTransfer.files].find(x => isImage(x) || isMedia(x));
+  if (f) dropFile(row, f);
+  else toast('Подойдут картинки (JPG, PNG, WEBP, GIF), звук (MP3, M4A, WAV) или видео (MP4, WEBM)');
+});
+document.addEventListener('paste', e => {
+  const row = e.target.closest && e.target.closest('.q-row');
+  if (!row || !e.clipboardData) return;
+  const files = [...(e.clipboardData.files || [])];
+  [...(e.clipboardData.items || [])].forEach(it => { if (it.kind === 'file') { const f = it.getAsFile(); if (f && !files.includes(f)) files.push(f); } });
+  const f = files.find(x => isImage(x) || isMedia(x));
+  if (!f) return;
+  e.preventDefault();
+  dropFile(row, f);
+});
+
+document.addEventListener('pointerdown', () => { audio(); if (isScreen) $('#startShow').hidden = true; }, {passive: true});
+
+if (isScreen) startScreen(); else render();
+if (HOSTED) {
+  loadScript(LIB_QR).then(() => { if (isScreen) { shownOverlay = ''; renderOverlay(); } }).catch(() => {});
+  if (!isScreen) { $('#phonesBtn').hidden = !buzzOn(); if (buzzOn()) startPeer(); }
+}
+initImages().then(() => { if (isScreen) loadMissingImages().then(added => { if (added) renderScreen(); }); });
+})();
+</script>
+</body>
+</html>
