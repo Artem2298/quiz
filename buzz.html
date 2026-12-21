@@ -203,8 +203,8 @@ function applyState(m) {
   setStatus(status); big.textContent = label;
   if (m.phase === 'count') {
     const end = Date.now() + (m.armIn || 0);
-    const tick = () => { const s = Math.ceil(Math.max(0, end - Date.now()) / 1000); $('#count').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-    tick(); $('#count').hidden = false; countTimer = setInterval(tick, 250);
+    const tick = () => { const ms = Math.max(0, end - Date.now()); if (ms < 10000) { $('#count').textContent = (ms / 1000).toFixed(1).replace('.', ',') + ' с'; return; } const s = Math.ceil(ms / 1000); $('#count').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    tick(); $('#count').hidden = false; countTimer = setInterval(tick, 100);
   }
   if (m.phase === 'armed' && prev !== 'armed') buzzVibe([40]);
   if (m.phase === 'you' && prev !== 'you') buzzVibe([120, 60, 120]);

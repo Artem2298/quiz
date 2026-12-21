@@ -470,7 +470,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(245,200,76,.18)}
 
 const STORE_KEY = 'quiz-projector-v1';
 const COLORS = ['#ff7a59','#4cc9f0','#a3e635','#f472b6','#a78bfa','#fbbf24','#2dd4bf','#fb923c','#fda4af','#93c5fd'];
-const DEFAULT_SETTINGS = {sound:true, buzz:true, buzzDelay:90, penalty:true};
+const DEFAULT_SETTINGS = {sound:true, buzz:true, buzzDelay:1.5, penalty:true};
 const OPT_LABELS = ['A', 'B', 'C', 'D'];
 
 const SAMPLE = [
@@ -584,6 +584,7 @@ function load() {
     if (!d.rounds.length) d.rounds.push(blankRound(1));
     d.round = Math.min(Math.max(0, Number(d.round) || 0), d.rounds.length - 1);
     d.settings = Object.assign({...DEFAULT_SETTINGS}, d.settings || {});
+    if (d.settings.buzzDelay === 90) d.settings.buzzDelay = 1.5;   // раньше по ошибке стояло 90 секунд
     d.players.forEach((p, i) => { p.id = p.id || uid(); p.score = Number(p.score) || 0; p.color = p.color || COLORS[i % COLORS.length]; p.name = p.name ?? ''; });
     d.rounds.flatMap(r => r.themes).forEach(t => { t.id = t.id || uid(); t.name = t.name ?? ''; t.questions = Array.isArray(t.questions) ? t.questions : []; t.questions.forEach(normQ); });
     return d;
@@ -954,7 +955,7 @@ const loadScript = src => new Promise((res, rej) => { const s = document.createE
 let peer = null, peerReady = false;
 const phones = new Map();    // id соединения -> {conn, pid, samples, offset}
 const buzzOn = () => HOSTED && state.settings.buzz !== false;
-const buzzDelay = () => Math.max(0, Number(state.settings.buzzDelay ?? 90) || 0);
+const buzzDelay = () => Math.max(0, Number(state.settings.buzzDelay ?? 1.5) || 0);
 function roomCode() { if (!state.room) { state.room = String(1000 + Math.floor(Math.random() * 9000)); save(); } return state.room; }
 function joinUrl() {
   const u = new URL('buzz.html', location.href);
@@ -1077,9 +1078,9 @@ function resolveBuzz() {
   sfx.buzz(); render();
 }
 function stopBuzz() { clearTimeout(armTimer); if (collect) { clearTimeout(collect.timer); collect = null; } }
-const fmtLeft = ms => { const s = Math.ceil(Math.max(0, ms) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const fmtLeft = ms => { ms = Math.max(0, ms); if (ms < 10000) return (ms / 1000).toFixed(1).replace('.', ',') + ' с'; const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 // обратный отсчёт до открытия кнопок обновляется сам, без перерисовки
-setInterval(() => document.querySelectorAll('[data-arm-at]').forEach(el => { el.textContent = fmtLeft(Number(el.dataset.armAt) - Date.now()); }), 250);
+setInterval(() => document.querySelectorAll('[data-arm-at]').forEach(el => { el.textContent = fmtLeft(Number(el.dataset.armAt) - Date.now()); }), 100);
 function connectedPhones() { return [...phones.values()].filter(ph => ph.conn.open && ph.pid && player(ph.pid)); }
 function renderPhoneChip() {
   const el = $('#phoneState'); if (!el) return;
@@ -1617,7 +1618,7 @@ function renderEditor() {
         ${HOSTED ? `<label class="check" for="set-buzz"><input type="checkbox" id="set-buzz" data-setting="buzz"${s.buzz !== false ? ' checked' : ''}>
           <span>Кнопки на телефонах<small>Гости подключаются по QR-коду (кнопка «Телефоны» вверху).</small></span></label>
         <label class="field" for="set-delay">Кнопки открываются через, секунд
-          <input type="number" id="set-delay" min="0" step="5" value="${buzzDelay()}" data-numsetting="buzzDelay"></label>
+          <input type="number" id="set-delay" min="0" step="0.5" value="${buzzDelay()}" data-numsetting="buzzDelay"></label>
         <label class="check" for="set-penalty"><input type="checkbox" id="set-penalty" data-setting="penalty"${s.penalty !== false ? ' checked' : ''}>
           <span>Минус за неверный ответ<small>В окне начисления ошибившимся сразу выбран минус.</small></span></label>`
         : '<p class="hint">Кнопки на телефонах работают в версии на своём сайте (например, GitHub Pages), здесь их нет.</p>'}
@@ -2239,7 +2240,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const el = e.target, d = el.dataset;
   if (el.id === 'awardPts') { if (award) { award.points = Math.max(0, parseInt(el.value, 10) || 0); renderAwardRows(); } return; }
-  if (d.numsetting) { state.settings[d.numsetting] = Math.max(0, parseInt(el.value, 10) || 0); saveSoon(); return; }
+  if (d.numsetting) { state.settings[d.numsetting] = Math.max(0, parseFloat(String(el.value).replace(',', '.')) || 0); saveSoon(); return; }
   if (d.bind === 'title') { state.title = el.value; renderTop(); saveSoon(); return; }
   if (d.pfield) { const p = player(d.pid); if (p) { p.name = el.value; saveSoon(); } return; }
   if (d.rfield) { const r = state.rounds.find(x => x.id === d.rid); if (r) { r.name = el.value; renderTop(); saveSoon(); } return; }
