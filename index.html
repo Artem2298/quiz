@@ -441,6 +441,20 @@ input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(245,200,76,.18)}
 .islot .il{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:center}
 .islot .imgbtn{height:56px;font-size:20px}
 
+
+/* 4 картинки на весь экран гостей */
+.optsfull{position:fixed;inset:0;z-index:18;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:clamp(6px,1.2vh,14px);padding:clamp(8px,1.4vh,18px) clamp(8px,1vw,18px);background:radial-gradient(120% 90% at 50% -10%,#1a2a8a 0%,#0b1238 45%,#060a20 100%)}
+.of-head{display:flex;align-items:baseline;justify-content:center;gap:8px 20px;flex-wrap:wrap;text-align:center}
+.of-head .qtheme{font-size:clamp(14px,1.2vw,22px)}
+.of-q{font-weight:600;font-size:clamp(18px,1.9vw,36px);line-height:1.2;text-wrap:balance}
+.optsfull .opts{height:100%;min-height:0;padding:6px 4px;gap:clamp(6px,.8vw,14px)}
+.optsfull .opt{padding:4px;border-radius:14px}
+.optsfull .opt img{border-radius:10px;cursor:default}
+.of-opts{min-height:0}
+.of-opts.first .opt{animation:picIn .8s var(--ease) both;animation-delay:calc(.15s + var(--k) * 110ms)}
+.of-ans{text-align:center;font-family:var(--font-display);font-weight:600;color:var(--gold);font-size:clamp(20px,2.4vw,46px);text-shadow:0 0 34px rgba(245,200,76,.35);animation:answerIn .8s var(--spring) both}
+.of-buzz:empty{display:none}
+
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes pop{0%{transform:scale(.97)}40%{transform:scale(1.03)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
@@ -471,6 +485,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(245,200,76,.18)}
   <main id="main"></main>
   <footer class="scores" id="scores"></footer>
 </div>
+<div class="optsfull" id="optsFull" hidden></div>
 <div class="modal-root" id="modalRoot"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="startshow" id="startShow" hidden><button type="button" class="btn primary big" data-action="start-show">Начать показ</button><p>Один клик: окно развернётся на весь экран и включится звук</p></div>
@@ -1487,6 +1502,7 @@ function renderControlQuestion() {
     ${cur.zoom ? '<div class="zoom-note">Картинка увеличена у гостей. Кликните по ней ещё раз, чтобы убрать.</div>' : ''}
     ${buzzHtml(true)}
     <div class="hostbar">
+      ${opts && linked ? `<button type="button" class="btn big" data-action="opts-full">${cur.optsFull === false ? 'Варианты на весь экран у гостей' : 'Свернуть варианты у гостей'}</button>` : ''}
       <button type="button" class="btn big" data-action="reveal">${cur.revealed ? 'Скрыть ответ у гостей' : 'Показать ответ гостям'}</button>
       <button type="button" class="btn big primary" data-action="close-q">Закрыть вопрос</button>
     </div>
@@ -1513,7 +1529,38 @@ function renderScreen() {
   else if (gameThemes().length) { stopMedia(); renderBoard(); }
   else main.innerHTML = `<div class="board-empty"><p>Ждём пульт ведущего…</p></div>`;
   const box = $('#scores'); box.innerHTML = scoresHtml(true); animateScores(box);
+  renderOptsFull();
   renderOverlay();
+}
+// вопрос с 4 картинками у гостей открывается поверх всего экрана, чтобы картинки были максимально большими
+let optsFullKey = '';
+function renderOptsFull() {
+  const box = $('#optsFull');
+  const found = view === 'question' && cur && !cur.intro ? findQ(cur.tid, cur.qid) : {};
+  const q = found.q;
+  if (!q || !hasOpts(q) || cur.optsFull === false) {
+    if (!box.hidden) {
+      const hide = () => { box.hidden = true; box.innerHTML = ''; };
+      if (box.animate && !reducedMotion()) box.animate([{opacity: 1}, {opacity: 0, transform: 'scale(.97)'}], {duration: 250, easing: 'ease-in'}).onfinish = hide;
+      else hide();
+    }
+    optsFullKey = '';
+    return;
+  }
+  const key = q.id + ':' + (cur.revealed ? 1 : 0);
+  const first = box.hidden;
+  if (key !== optsFullKey) {
+    optsFullKey = key;
+    box.innerHTML = `<div class="of-head"><span class="qtheme">${esc(found.t.name)}<b>${q.points}</b></span>${q.q.trim() ? `<span class="of-q">${esc(q.q)}</span>` : ''}</div>
+      <div class="of-opts${first ? ' first' : ''}">${optsHtml(q, cur.revealed, false)}</div>
+      ${cur.revealed && q.a.trim() ? `<div class="of-ans">${esc(q.a)}</div>` : ''}
+      <div class="of-buzz"></div>`;
+  }
+  box.querySelector('.of-buzz').innerHTML = buzzHtml(false);
+  if (first) {
+    box.hidden = false;
+    if (box.animate && !reducedMotion()) box.animate([{opacity: 0, transform: 'scale(1.04)'}, {opacity: 1, transform: 'none'}], {duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)'});
+  }
 }
 let shownOverlay = '';
 function renderOverlay() {
@@ -2121,6 +2168,7 @@ document.addEventListener('click', e => {
     }
     case 'sp-continue': cur.intro = false; sfx.open(); if (cur.buzz && !cur.buzz.armAt) armButtons(Date.now() + buzzDelay() * 1000); else render(); break;
     case 'bz-now': armButtons(Date.now()); break;
+    case 'opts-full': cur.optsFull = cur.optsFull === false; render(); break;
     case 'bz-right': {
       const r = responder(); if (!r) break;
       cur.buzz.marks[r] = 'right'; cur.buzz.armed = false; cur.revealed = true;
