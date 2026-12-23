@@ -428,6 +428,19 @@ input:focus,textarea:focus{box-shadow:0 0 0 3px rgba(245,200,76,.18)}
 .modal.join{width:min(1100px,100%)}
 @media (max-width:640px){.join-grid{grid-template-columns:1fr}}
 
+
+/* картинка вопроса → картинка ответа */
+.qbody.vis>.picswap{flex:1 1 0;min-height:0;width:100%;display:grid;perspective:1600px}
+.picswap>img{grid-area:1/1;width:100%;height:100%;min-height:0;object-fit:contain}
+.sw-out{animation:swOut .55s cubic-bezier(.5,0,.75,0) both;pointer-events:none}
+.sw-in{animation:swIn .9s var(--spring) .45s both}
+@keyframes swOut{to{opacity:0;transform:rotateY(90deg) scale(.9);filter:blur(6px)}}
+@keyframes swIn{from{opacity:0;transform:rotateY(-90deg) scale(.9);filter:blur(6px)}60%{opacity:1;filter:blur(0)}}
+.qimg.two{flex-direction:row;gap:6px}
+.islot{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0;align-items:stretch}
+.islot .il{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:center}
+.islot .imgbtn{height:56px;font-size:20px}
+
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes pop{0%{transform:scale(.97)}40%{transform:scale(1.03)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
@@ -534,7 +547,9 @@ const fmt = n => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ru-RU');
 // все поля вопроса со значениями по умолчанию
 function normQ(q) {
   q.id = q.id || uid(); q.points = Number(q.points) || 0; q.q = q.q ?? ''; q.a = q.a ?? ''; q.used = !!q.used;
-  q.img = q.img || null; q.imgFor = q.imgFor === 'a' ? 'a' : 'q';
+  q.img = q.img || null; q.aimg = q.aimg || null;
+  if (q.imgFor === 'a' && q.img && !q.aimg) { q.aimg = q.img; q.img = null; }
+  q.imgFor = 'q';
   q.special = !!q.special; q.specialName = String(q.specialName ?? '');
   q.media = q.media || null; q.mediaKind = q.mediaKind === 'audio' ? 'audio' : 'video'; q.mediaFor = q.mediaFor === 'a' ? 'a' : 'q';
   q.optsOn = !!q.optsOn;
@@ -637,6 +652,7 @@ function referencedImages(withMedia = true) {
   const s = new Set(inflight);
   allThemes().forEach(t => t.questions.forEach(q => {
     if (q.img) s.add(q.img);
+    if (q.aimg) s.add(q.aimg);
     if (withMedia && q.media) s.add(q.media);
     (q.opts || []).forEach(id => { if (id) s.add(id); });
   }));
@@ -721,6 +737,7 @@ async function attachFile(tid, qid, file, slot = 'img', i = 0) {
   if (target) {
     if (slot === 'media') { target.media = id; target.mediaKind = file.type.startsWith('audio') ? 'audio' : 'video'; }
     else if (slot === 'opt') { target.opts[i] = id; target.optsOn = true; }
+    else if (slot === 'aimg') target.aimg = id;
     else target.img = id;
     state.sample = false;
   }
@@ -1261,6 +1278,7 @@ function renderIntro(t, q) {
 
 /* ---------- плеер звука и видео: живёт, пока открыт вопрос, и не прерывается при «Показать ответ» ---------- */
 let liveMedia = null;   // {id, node}
+let liveSwap = null;    // {qid, until, node}: анимация «картинка вопроса → картинка ответа»
 const ICON_PLAY = '<path fill="currentColor" d="M8 5v14l11-7z"/>';
 const ICON_PAUSE = '<path fill="currentColor" d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
 let mstatT = 0;
@@ -1326,9 +1344,10 @@ function renderQuestion() {
   const {t, q} = findQ(cur.tid, cur.qid);
   if (!q) { cur = null; view = 'board'; render(); return; }
   if (cur.intro && q.special) { renderIntro(t, q); return; }
-  const url = imgUrl(q.img);
-  const qPic = q.imgFor !== 'a' ? url : '';
-  const aPic = q.imgFor === 'a' && cur.revealed ? url : '';
+  const qUrl = imgUrl(q.img), aUrl = imgUrl(q.aimg);
+  // после «Показать ответ» картинка ответа встаёт на место картинки вопроса
+  const qPic = qUrl && !(cur.revealed && aUrl) ? qUrl : '';
+  const aPic = cur.revealed ? aUrl : '';
   const opts = hasOpts(q);
   const mediaOn = !!q.media && (q.mediaFor !== 'a' || cur.revealed);
   if (!mediaOn) stopMedia();
@@ -1339,22 +1358,37 @@ function renderQuestion() {
   lastKind = 'q:' + q.id;
   const picTag = (src, alt, extra = '') => `<img class="qpic${extra}" src="${src}" alt="${alt}">`;
   const vis = qPic || aPic || opts || mediaOn;
+  // перелистывание: вопрос уходит, ответ выезжает; узел живёт 1,6 с, чтобы перерисовки не обрывали анимацию
+  if (!opts && appear && qUrl && aUrl) liveSwap = {qid: q.id, until: Date.now() + 1600, node: null};
+  const swap = !opts && cur.revealed && qUrl && aUrl && liveSwap && liveSwap.qid === q.id && Date.now() < liveSwap.until;
   const slot = '<div class="media-slot"></div>';
   const answerText = q.a.trim() ? esc(q.a) : (opts || aPic || (mediaOn && q.mediaFor === 'a') ? '' : '—');
   $('#main').innerHTML = `<section class="qview${opening ? ' opening' : ''}" aria-live="polite">
     ${opening && !reducedMotion() ? `<div class="zoom-val" aria-hidden="true">${q.points}</div>` : ''}
     <div class="qmeta"><div class="qtheme">${esc(t.name)}<b>${q.points}</b></div>${q.special ? `<span class="sp-chip">★ ${esc(q.specialName.trim() || 'Особый вопрос')}</span>` : ''}</div>
     <div class="qbody${vis ? ' vis' : ''}">
+      ${swap ? '<div class="swap-slot"></div>'
+        : aPic && qUrl && !opts ? picTag(aPic, 'Картинка к ответу') : ''}
       ${qPic && !opts ? picTag(qPic, 'Картинка к вопросу') : ''}
       ${mediaOn && q.mediaFor !== 'a' ? slot : ''}
       ${q.q.trim() ? `<div class="qtext">${esc(q.q)}</div>` : (vis ? '' : '<div class="qtext"><span class="hint">Текст вопроса не заполнен</span></div>')}
       ${opts ? optsHtml(q, cur.revealed, false) : ''}
       ${cur.revealed && answerText ? `<div class="qanswer${appear ? ' appear' : ''}"><small>Ответ</small>${answerText}</div>` : ''}
-      ${aPic && !opts ? picTag(aPic, 'Картинка к ответу', appear ? ' appear' : '') : ''}
+      ${aPic && !qUrl && !opts ? picTag(aPic, 'Картинка к ответу', appear ? ' appear' : '') : ''}
       ${mediaOn && q.mediaFor === 'a' ? slot : ''}
     </div>
     ${buzzHtml(false)}
   </section>`;
+  const ss = $('#main .swap-slot');
+  if (ss) {
+    if (!liveSwap.node) {
+      liveSwap.node = document.createElement('div');
+      liveSwap.node.className = 'picswap';
+      liveSwap.node.innerHTML = `<img class="qpic sw-out" src="${imgUrl(q.img)}" alt=""><img class="qpic sw-in" src="${imgUrl(q.aimg)}" alt="Картинка к ответу">`;
+      setTimeout(() => { if (view === 'question') render(); }, 1650);   // после анимации — обычная картинка ответа
+    }
+    ss.replaceWith(liveSwap.node);
+  }
   const ms = $('#main .media-slot');
   if (ms) {
     const node = mediaNodeFor(q);
@@ -1409,7 +1443,7 @@ function renderControlQuestion() {
   const linked = screenLinked();
   if (linked) stopMedia();   // звук играет у гостей, не здесь
   const pic = imgUrl(q.img);
-  const forA = q.imgFor === 'a';
+  const forA = false;
   const opts = hasOpts(q);
   const opening = lastKind !== 'q:' + q.id;
   if (opening) mstat = null;
@@ -1447,7 +1481,7 @@ function renderControlQuestion() {
       <div class="qtext">${q.q.trim() ? esc(q.q) : '<span class="hint">Вопрос без текста</span>'}</div>
       ${media}
       ${opts ? optsHtml(q, true, true) : ''}
-      <div class="qanswer host-answer"><small>Ответ${pic && forA && !opts ? ' · картинка ниже появится у гостей вместе с ответом' : ''}</small>${ans}</div>
+      <div class="qanswer host-answer"><small>Ответ${q.aimg && !opts ? ' · у гостей появится картинка-ответ' : ''}</small>${ans}</div>
       ${pic && forA && !opts ? picTag('Картинка к ответу') : ''}
     </div>
     ${cur.zoom ? '<div class="zoom-note">Картинка увеличена у гостей. Кликните по ней ещё раз, чтобы убрать.</div>' : ''}
@@ -1559,17 +1593,16 @@ function renderEditor() {
         <input type="text" id="tname-${t.id}" value="${esc(t.name)}" data-tid="${t.id}" data-tfield="name" aria-label="Название темы" placeholder="Название темы">
         <button type="button" class="btn" data-action="del-theme" data-tid="${t.id}">Удалить тему</button>
       </div>
-      ${t.questions.length ? `<div class="q-cols"><span>Баллы</span><span>Вопрос</span><span>Ответ</span><span>Картинка</span><span></span></div>` : ''}
+      ${t.questions.length ? `<div class="q-cols"><span>Баллы</span><span>Вопрос</span><span>Ответ</span><span>Картинки</span><span></span></div>` : ''}
       ${t.questions.map(q => {
-        const pic = imgUrl(q.img);
-        const imgCell = pic
-          ? `<button type="button" class="thumb" data-action="pick-img" data-tid="${t.id}" data-qid="${q.id}" title="Заменить картинку"><img src="${pic}" alt="Картинка"></button>
-             <div class="imgfor" role="group" aria-label="Где показать картинку">
-               <button type="button" aria-pressed="${q.imgFor !== 'a'}" data-action="img-for" data-v="q" data-tid="${t.id}" data-qid="${q.id}">В вопросе</button>
-               <button type="button" aria-pressed="${q.imgFor === 'a'}" data-action="img-for" data-v="a" data-tid="${t.id}" data-qid="${q.id}">В ответе</button>
-             </div>
-             <button type="button" class="mini" data-action="del-img" data-tid="${t.id}" data-qid="${q.id}">Убрать</button>`
-          : `<button type="button" class="btn imgbtn" data-action="pick-img" data-tid="${t.id}" data-qid="${q.id}">+ Картинка</button>`;
+        const slotHtml = (slot, label) => {
+          const u = imgUrl(q[slot]);
+          return `<div class="islot"><span class="il">${label}</span>${u
+            ? `<button type="button" class="thumb" data-action="pick-img" data-slot="${slot}" data-tid="${t.id}" data-qid="${q.id}" title="Заменить"><img src="${u}" alt="${label}"></button>
+               <button type="button" class="mini" data-action="del-img" data-slot="${slot}" data-tid="${t.id}" data-qid="${q.id}">Убрать</button>`
+            : `<button type="button" class="btn imgbtn" data-action="pick-img" data-slot="${slot}" data-tid="${t.id}" data-qid="${q.id}" aria-label="Добавить: ${label}">+</button>`}</div>`;
+        };
+        const imgCell = slotHtml('img', 'Вопрос') + slotHtml('aimg', 'Ответ');
         return `
         <div class="q-row${q.used ? ' used' : ''}" data-tid="${t.id}" data-qid="${q.id}">
           <input type="number" id="qp-${q.id}" value="${q.points}" step="50" data-tid="${t.id}" data-qid="${q.id}" data-field="points" aria-label="Баллы">
@@ -1581,7 +1614,7 @@ function renderEditor() {
             </div>
           </div>
           <textarea id="qa-${q.id}" class="ans" rows="2" data-tid="${t.id}" data-qid="${q.id}" data-field="a" placeholder="Ответ" aria-label="Ответ">${esc(q.a)}</textarea>
-          <div class="qimg">${imgCell}</div>
+          <div class="qimg two">${imgCell}</div>
           <button type="button" class="icon-btn del" data-action="del-q" data-tid="${t.id}" data-qid="${q.id}" aria-label="Удалить вопрос">✕</button>
           ${extrasHtml(t, q)}
         </div>`;
@@ -1659,7 +1692,7 @@ function renderEditor() {
         </div>
         <p class="hint">Раунды идут по порядку: когда в раунде сыграны все вопросы, на экране появится итог и кнопка следующего раунда.</p>
         <div class="card-head"><h2>Темы и вопросы</h2><span class="hint">${esc(er.name)} · тем: ${editThemes().length} · вопросов: ${totalQ}</span></div>
-        <p class="hint">Картинку можно выбрать кнопкой «+ Картинка», перетащить файл на строку вопроса или вставить через Ctrl+V, стоя в поле вопроса. Звук или видео добавьте кнопкой «+ Звук или видео» или перетащите файл на строку. Для вопроса с вариантами отметьте «4 картинки-варианта», загрузите картинки A–D и выберите верную: при «Показать ответ» она загорится зелёным.</p>
+        <p class="hint">У каждого вопроса две картинки: «Вопрос» видна сразу, «Ответ» появляется по «Показать ответ гостям» и, если есть обе, красиво заменяет картинку вопроса. Картинку вопроса можно ещё перетащить на строку или вставить через Ctrl+V в поле вопроса. Звук или видео добавьте кнопкой «+ Звук или видео» или перетащите файл на строку. Для вопроса с вариантами отметьте «4 картинки-варианта», загрузите картинки A–D и выберите верную: при «Показать ответ» она загорится зелёным.</p>
         ${state.sample ? `<div class="banner"><span>Сейчас здесь примерные вопросы. Замените их своими или вставьте из Excel.</span><button type="button" class="btn" data-action="dismiss-sample">Понятно</button></div>` : ''}
         <div class="themes">${themes || '<p class="hint">Тем пока нет.</p>'}</div>
         <div class="row"><button type="button" class="btn primary" data-action="add-theme">+ Добавить тему</button></div>
@@ -2112,6 +2145,7 @@ document.addEventListener('click', e => {
     case 'reveal': {
       cur.revealed = !cur.revealed;
       if (!cur.revealed) mstat = null;
+      cur.zoom = null;
       const {q} = findQ(cur.tid, cur.qid);
       if (cur.revealed && q && hasOpts(q) && q.correct >= 0) sfx.right();
       render(); break;
@@ -2177,7 +2211,7 @@ document.addEventListener('click', e => {
       const t = findTheme(d.tid); if (!t) break;
       t.questions = t.questions.filter(x => x.id !== d.qid); save(); gcImages(); renderEditor(); break;
     }
-    case 'pick-img': openPicker({tid: d.tid, qid: d.qid, slot: 'img'}, 'image/*'); break;
+    case 'pick-img': openPicker({tid: d.tid, qid: d.qid, slot: d.slot === 'aimg' ? 'aimg' : 'img'}, 'image/*'); break;
     case 'pick-media': openPicker({tid: d.tid, qid: d.qid, slot: 'media'}, 'audio/*,video/*'); break;
     case 'pick-opt': openPicker({tid: d.tid, qid: d.qid, slot: 'opt', i: Number(d.i)}, 'image/*'); break;
     case 'img-for': {
@@ -2190,7 +2224,8 @@ document.addEventListener('click', e => {
     }
     case 'del-img': {
       const {q} = findQ(d.tid, d.qid); if (!q) break;
-      q.img = null; q.imgFor = 'q'; save(); gcImages(); renderEditor(); break;
+      if (d.slot === 'aimg') q.aimg = null; else q.img = null;
+      save(); gcImages(); renderEditor(); break;
     }
     case 'del-media': {
       const {q} = findQ(d.tid, d.qid); if (!q) break;
@@ -2216,8 +2251,8 @@ document.addEventListener('click', e => {
         // картинки, звук и варианты переезжают к вопросам с тем же текстом (или с той же темой и стоимостью)
         const byText = new Map(), byKey = new Map();
         editThemes().forEach(ot => ot.questions.forEach(oq => {
-          if (!oq.img && !oq.media && !oq.optsOn) return;
-          const v = {img: oq.img, imgFor: oq.imgFor, media: oq.media, mediaKind: oq.mediaKind, mediaFor: oq.mediaFor, optsOn: oq.optsOn, opts: [...oq.opts], correct: oq.correct};
+          if (!oq.img && !oq.aimg && !oq.media && !oq.optsOn) return;
+          const v = {img: oq.img, aimg: oq.aimg, media: oq.media, mediaKind: oq.mediaKind, mediaFor: oq.mediaFor, optsOn: oq.optsOn, opts: [...oq.opts], correct: oq.correct};
           if (oq.q.trim()) byText.set(oq.q.trim(), v);
           byKey.set(ot.name.trim() + '|' + oq.points, v);
         }));
