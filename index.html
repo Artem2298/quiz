@@ -1121,7 +1121,7 @@ function renderPhoneChip() {
   const n = connectedPhones().length;
   el.classList.toggle('off', !peerReady);
   el.innerHTML = `<span class="dot"></span>${peerReady ? `Телефонов: ${n}` : 'Телефоны: подключаюсь…'}`;
-  if (modal === 'phones') renderPhonesModalBody();
+  if (modal === 'phones' || modal === 'joinhost') renderPhonesModalBody();
 }
 function joinedNames() { return connectedPhones().map(ph => player(ph.pid)).filter((p, i, a) => a.indexOf(p) === i).map(p => ({name: p.name, color: p.color})); }
 function refreshJoin() {
@@ -1134,9 +1134,19 @@ function openPhones() {
     <div class="mfoot">
       <button type="button" class="btn" data-action="new-room">Новый код комнаты</button>
       <span class="spacer"></span>
-      <button type="button" class="btn" data-action="join-screen">${overlay && overlay.kind === 'join' ? 'Убрать QR с экрана гостей' : 'Показать QR на экране гостей'}</button>
+      <button type="button" class="btn" data-action="join-screen">Показать приглашение гостям</button>
       <button type="button" class="btn primary" data-action="modal-close">Готово</button>
     </div>`, 'wide');
+  renderPhonesModalBody();
+  if (!window.qrcode) loadScript(LIB_QR).then(renderPhonesModalBody).catch(() => {});
+}
+function openJoinHost() {
+  modal = 'joinhost';
+  showModal(`<h2>Приглашение гостей — сейчас на экране гостей</h2><div id="phonesBody"></div>
+    <div class="mfoot">
+      <span class="spacer"></span>
+      <button type="button" class="btn primary big" data-action="join-close">Закрыть приглашение на обоих экранах</button>
+    </div>`, 'wide join');
   renderPhonesModalBody();
   if (!window.qrcode) loadScript(LIB_QR).then(renderPhonesModalBody).catch(() => {});
 }
@@ -1584,6 +1594,8 @@ function renderOverlay() {
     key = 'zoom:' + cur.zoom;
     html = `<img src="${imgUrl(cur.zoom)}" alt="Картинка">`; cls = 'lightbox';
   }
+  if (key.startsWith('join:') && dismissedJoin) key = '';
+  else if (!key.startsWith('join:')) dismissedJoin = '';
   if (key === shownOverlay) return;
   shownOverlay = key;
   if (!key) { closeModal(); return; }
@@ -1756,12 +1768,13 @@ function showModal(html, cls = '') {
 }
 function closeModal() {
   const root = $('#modalRoot');
+  const was = modal;
   stopFireworks();
   root.classList.remove('open', 'celebrate');
   root.innerHTML = '';
   modal = null; award = null; adjustPid = null; confirmCb = null;
   if (isScreen) shownOverlay = '';
-  else if (overlay && overlay.kind !== 'join') { overlay = null; broadcast(); }
+  else if (overlay && (overlay.kind !== 'join' || was === 'joinhost')) { overlay = null; broadcast(); }
 }
 function confirmBox(title, text, okLabel, cb, danger = false) {
   modal = 'confirm';
@@ -2092,6 +2105,7 @@ function openQuestion(tid, qid) {
   const {q} = findQ(tid, qid);
   const intro = !!(q && q.special);
   stopMedia();
+  if (modal === 'joinhost') closeModal();
   if (overlay && overlay.kind === 'join') overlay = null;
   cur = {tid, qid, revealed: false, intro, zoom: null,
     buzz: buzzOn() ? {armAt: intro ? null : Date.now() + buzzDelay() * 1000, armed: false, order: [], marks: {}} : null};
@@ -2184,11 +2198,11 @@ document.addEventListener('click', e => {
     case 'bz-reset': cur.buzz.order = cur.buzz.order.filter(id => cur.buzz.marks[id]); cur.buzz.armed = true; cur.buzz.armAt = Date.now(); render(); break;
     case 'phones': startPeer(); openPhones(); break;
     case 'join-screen': {
-      const showing = overlay && overlay.kind === 'join';
       closeModal();
-      overlay = showing ? null : {kind: 'join', url: joinUrl(), code: roomCode(), names: joinedNames()};
-      broadcast(); break;
+      overlay = {kind: 'join', url: joinUrl(), code: roomCode(), names: joinedNames()};
+      broadcast(); openJoinHost(); break;
     }
+    case 'join-close': closeModal(); if (overlay && overlay.kind === 'join') { overlay = null; broadcast(); } renderScores(); break;
     case 'new-room': confirmBox('Сменить код комнаты?', 'Подключённые телефоны отключатся, гостям нужно будет снова отсканировать QR-код.', 'Сменить', () => { state.room = null; roomCode(); save(); restartPeer(); openPhones(); }); break;
     case 'reveal': {
       cur.revealed = !cur.revealed;
@@ -2357,7 +2371,17 @@ document.addEventListener('change', e => {
 window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && modal && !isScreen) {
     closeModal(); render();
-  }
+  } else if (e.code === 'Escape' && isScreen) dismissJoinLocal();
+});
+/* запасной выход: на экране гостей приглашение закрывается Esc или кликом */
+let dismissedJoin = '';
+function dismissJoinLocal() {
+  if (!shownOverlay.startsWith('join:')) return;
+  dismissedJoin = shownOverlay;
+  closeModal();
+}
+document.addEventListener('click', e => {
+  if (isScreen && shownOverlay.startsWith('join:') && e.target.closest('#modalRoot')) dismissJoinLocal();
 });
 
 /* ---------- загрузка файлов: кнопка, перетаскивание, вставка ---------- */
